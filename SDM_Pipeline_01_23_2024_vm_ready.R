@@ -895,7 +895,11 @@ for (i in species_to_run){
   
   n <- data.frame(cbind(species_name, common_landcover_year, landcover_year_used, date_run, data_point_count, run_time, auc_value, or_value, model_result))
   dat <- rbind(dat, n)
-  write.table(dat, file = file.path(output_dir, "Model_stats", "Reported_model_results.csv"), append = T, sep=',', row.names = F, col.names = F)
+  # Header row (same column names as Results_2024/Model_stats/Reported_model_results.csv)
+  # is written only when the file is first created
+  results_file <- file.path(output_dir, "Model_stats", "Reported_model_results.csv")
+  write.table(dat, file = results_file, append = file.exists(results_file), sep=',', row.names = F,
+              col.names = !file.exists(results_file))
   
   # remove temporary files 
   temp_fold <- temp_dir

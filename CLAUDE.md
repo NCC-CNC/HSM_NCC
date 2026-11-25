@@ -123,7 +123,7 @@ Bugs:
 Robustness:
 - [ ] No `tryCatch`: unexpected errors should be logged to the issues file and the task should exit non-zero so Batch can retry.
 - [ ] Shared CSV appends → per-species files.
-- [ ] Results and issues CSVs have no header row.
+- [ ] Results and issues CSVs have no header row. (Results CSV fixed in step 0: header written when the file is created; issues CSV still has none.)
 - [ ] Temp files are only cleared after a successful species; skipped species leave theirs behind.
 - [ ] Many `plot()` calls inside the loop (go to `Rplots.pdf` under `Rscript`); not needed for outputs.
 
