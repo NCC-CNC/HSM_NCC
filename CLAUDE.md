@@ -33,7 +33,7 @@ Current step: 0
 - Raise the "Open methods questions" below with me; never fix them silently.
 - Refactoring (steps 4–5) must produce identical smoke-test outputs compared with the baseline set in step 1.
 - In step 0, make only the smallest fixes needed to run on current packages. List each one, and ask before anything larger (such as replacing raster/sp code).
-- Record every methods or data change compared with the 2024 run in CHANGELOG.md (package versions, predictor versions, landcover year range, GBIF download DOI, bug fixes that change results or output labels).
+- Record every methods or data change compared with the 2024 run in docs/CHANGELOG.md (package versions, predictor versions, landcover year range, GBIF download DOI, bug fixes that change results or output labels).
 
 **Git and workflow**
 - Work one roadmap step at a time. Commit after each working change with a clear message.
@@ -104,17 +104,17 @@ More efficient:
 Fix without changing methods; log anything that changes outputs or labels in CHANGELOG.md.
 
 Paths and setup:
-- [ ] Sourced filename mismatch: script sources `Species_data_cleanup_functions_new.R`; repo file is `HSM_species_cleanup_functions.R`
-- [ ] `setwd("C:/HSM_NCC")` inside the cleanup functions file
+- [x] Sourced filename mismatch: script sources `Species_data_cleanup_functions_new.R`; repo file is `HSM_species_cleanup_functions.R`
+- [x] `setwd("C:/HSM_NCC")` inside the cleanup functions file
 - [ ] Paths are hardcoded and switched by hand between local and VM. Move to config.
-- [x] Species table moved from `C:/Results_RDS/` to `Data/`
-- [ ] Setup block: `Results/Variable Importance` is created before `Results/` exists; the `Model_issues` branch creates `Model_stats`; `RDS/Occs/` and `RDS/Model Predictions/` are never created
-- [ ] Runtime package installs (including `kapitzas/WorldClimTiles` from GitHub) → renv/Docker. WorldClimTiles is only used for `tile_name()`, whose result is unused, so it (and `devtools`/`usethis`) can likely be dropped. Check other possibly unused packages (`rgbif`, `geodata`, `ecospat`, `spatialEco`, `rasterVis`, `countrycode`).
+- [x] Species table moved from `C:/Results_RDS/` to `Data/species_list/updated_species_list_taxonomy.csv` (the base `updated_species_list.csv` has no `TAX_GROUP`)
+- [x] Setup block: `Results/Variable Importance` is created before `Results/` exists; the `Model_issues` branch creates `Model_stats`; `RDS/Occs/` and `RDS/Model Predictions/` are never created (now one `dir.create(recursive = TRUE)` loop under `output_dir`)
+- [ ] Runtime package installs → renv/Docker. WorldClimTiles, devtools and usethis were dropped in step 0. Still unused but loaded: `rgbif`, `geodata`, `ecospat`, `spatialEco`, `rasterVis` (`countrycode` is used in the cleanup file).
 - [ ] GBIF download key hardcoded in `gbif_backbone_species_pull.R`. Move to config; record the DOI in CHANGELOG.md.
 
 Bugs:
 - [ ] BIOCLIM layer names: every `names()` call assigns to `bioclim_1`, so bio_2–19 keep file names and bio_1 ends up "Precipitation of Coldest Quarter". bio_7 is mislabelled (should be Temperature Annual Range). Affects variable importance labels.
-- [ ] `write_rds()` needs `readr`, which isn't in the package list. Check it's loaded or use `saveRDS()`.
+- [ ] `write_rds()` needs `readr`, which isn't in the main package list. It works only because the cleanup file loads readr; make it explicit when refactoring.
 - [ ] No `set.seed()`: background sampling and k-fold partitions aren't reproducible.
 - [ ] Optimal model selection returns several rows if `or.10p.avg` and `auc.val.avg` both tie; `[[optimal_model$tune.args]]` then fails.
 - [ ] `model_result` is undefined if AUC or OR is NA, which stops the run.
@@ -129,6 +129,7 @@ Robustness:
 
 ## Open methods questions (ask me; do not change without approval)
 
+- **Cross-validation folds:** the 2024 run used random 5-fold for >25 points (ENMeval 2.0.4 let `method` override the 10-fold user groups; see docs/CHANGELOG.md). Step 0 keeps 5-fold via `partitions = meth`. Decide whether to move to the 10 folds the README originally described.
 - **Background sampling weights:** `bg_bias` uses `prob = values(!is.na(obs_density_a_wgs84))`, i.e. 1 for every non-NA cell, so the KDE bias layer doesn't appear to weight the background. The density raster covers the full bounding box, so background points may fall outside the study-area polygon.
 - **Background proportions:** comments say "1%" but the code uses 0.1% for ≥2,000,000 cells; the 0.025% branch for ≥3,000,000 cells is unreachable.
 - **NA-removal step** (section 6) runs only when there are ≤50 thinned points; the comment says 25.
@@ -138,7 +139,9 @@ Robustness:
 
 ## Running
 
-- `Rscript SDM_Pipeline_01_23_2024_vm_ready.R`. To choose species, edit the hardcoded `species_to_run` vector near the top (currently 14 test species).
+- Run from the repo root (the cleanup functions are sourced from there): `cd C:\Github\HSM_NCC; & "C:\Program Files\R\R-4.6.2\bin\Rscript.exe" SDM_Pipeline_01_23_2024_vm_ready.R`. To choose species, edit the hardcoded `species_to_run` vector near the top (currently `Lepus europaeus` for step 0; the 2024 14-species list is in a comment).
+- Outputs go to `output_dir` near the top of the script (`C:/HSM_dev_outputs`).
+- ENMeval >= 2.0.5 runs maxent.jar through `predicts`: `maxent.jar` must be in `system.file("java", package = "predicts")`.
 - Java heap is set on line 1 (`options(java.parameters = "-Xmx64g")`) and must run before `rJava`/`dismo` load. Restart R to change it.
 - [HSM_example.Rmd](HSM_example.Rmd) only knits after a pipeline iteration has run in the same session (it uses global objects such as `myspecies`, `best_model_prediction`, `uncertainty_p`).
 - [gbif_backbone_species_pull.R](gbif_backbone_species_pull.R) is a one-off: matches species to the GBIF backbone, submits an `occ_download` (CA/US, uncertainty ≤1000 m, HUMAN_OBSERVATION/OCCURRENCE), and splits the result into one CSV per species.
@@ -146,7 +149,7 @@ Robustness:
 ## Filesystem layout (outside the repo)
 
 Inputs (under `C:/HSM_NCC`, the working directory):
-- Species table: `Data/updated_species_list.csv` (columns used: `Sci.Name`, `TAX_GROUP`, `Range`)
+- Species table: `Data/species_list/updated_species_list_taxonomy.csv` (columns used: `Sci.Name`, `TAX_GROUP`, `Range`; `Source`/`Threat` flag at-risk species)
 - Occurrences: `Data/2026_01_21_CA_GBIF_List/<Species name>.csv`
 - ECCC range maps: `Data/ECCC_Polygons/<Species name>.shp` (used when `Range == "Yes"`)
 - Topography (EarthEnv): `Data/Topographic_Index/{vrm,roughness,slope,eastness,northness}_1KMmn_GMTEDmd.tif`
@@ -160,8 +163,8 @@ Inputs (under `C:/HSM_NCC`, the working directory):
 Outputs:
 - `C:/HSM_NCC/Results_2024/`: 2024 outputs. Read-only.
 - `C:/HSM_dev_outputs/`: scratch outputs from local development runs. Safe to delete.
-- The script currently writes to `C:/HSM_NCC/Results/`: `Continuous_Results/` and `Binary_Results/` (national grid CRS), `Results_for_calculations/` (Albers), `Variable Importance/`, `RDS/Occs/`, `RDS/Model Predictions/`, `Model_stats/Reported_model_results.csv`, `Model_issues/Reported_model_issues.csv`.
-- `./temp_HMs_to_REMOVE`: raster tmpdir, emptied after each successful species.
+- The script writes under `output_dir` (`C:/HSM_dev_outputs`): `Continuous_Results/` and `Binary_Results/` (national grid CRS), `Results_for_calculations/` (Albers), `Variable Importance/`, `RDS/Occs/`, `RDS/Model Predictions/`, `Model_stats/Reported_model_results.csv`, `Model_issues/Reported_model_issues.csv`.
+- `<output_dir>/temp_HMs_to_REMOVE`: raster tmpdir, emptied after each successful species.
 
 On the old Linux VMs: data at `/home/sdm_ncc2023/Documents/HSM_NCC`, outputs at `.../HSM_NCC/Results`. How paths were switched is unknown.
 
@@ -177,7 +180,7 @@ Setup (sections 0–1) runs once, then one large `for (i in species_to_run)` loo
 5. **Background count**: by study-area cells: 40% if <100,000; 20% if <1,000,000; 5% if <2,000,000; 0.1% above.
 6. **Bias layer**: if ≤50 points, drops points with NA predictors. `MASS::kde2d` density over the predictor extent.
 7. **Background points**: sampled from non-NA density cells (see Open methods questions).
-8. **Model**: `ENMevaluate` (`maxent.jar`, `doClamp = TRUE`, `parallel = FALSE`, rm `c(0.05, 0.5, 1)`). Feature classes and partitions by thinned points: ≤10 `L`; 11–15 `L, Q, LQ`; 16–25 `L, Q, H, LQ, QH` (all jackknife); 26–80 `L, Q, H, LQ, QH`; >80 `Q, H, LQ, LQP, QPT` (random 10-fold). Best model: lowest `or.10p.avg`, ties by highest `auc.val.avg`. Variable importance written to CSV.
+8. **Model**: `ENMevaluate` (`maxent.jar`, `doClamp = TRUE`, `parallel = FALSE`, rm `c(0.05, 0.5, 1)`). Feature classes and partitions by thinned points: ≤10 `L`; 11–15 `L, Q, LQ`; 16–25 `L, Q, H, LQ, QH` (all jackknife); 26–80 `L, Q, H, LQ, QH`; >80 `Q, H, LQ, LQP, QPT` (random k-fold). Partitions are passed as `partitions = meth`, so ENMeval's default random k-fold has 5 folds (as in 2024), not 10. Best model: lowest `or.10p.avg`, ties by highest `auc.val.avg`. Variable importance written to CSV.
 9. **Predictions**: cloglog prediction of the best model.
 10. **Uncertainty**: 3 refits with resampled background (`fc = "L"`, `rm = 1`, block partitions); CV across predictions.
 11. **Projection**: continuous and uncertainty to Albers at 1000 m (bilinear).

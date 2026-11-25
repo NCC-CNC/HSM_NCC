@@ -42,7 +42,7 @@ Develop HSMs for a selected group of species in Canada as a complementary tool t
     - 0.50 and,
     - 1.00 (Default in MaxEnt).
  - Data partitioning method
-    - Crossvalidate (More than 25 observations; kfolds=10).
+    - Random k-fold cross-validation (more than 25 observations; kfolds = 5, the ENMeval default). Earlier versions of this README said kfolds = 10, but the 2024 run used 5 (see docs/CHANGELOG.md). Whether to move to 10 folds is an open methods question.
     - K-1 Jackknife (less than 25 observations).
 
 #### Model evaluation
