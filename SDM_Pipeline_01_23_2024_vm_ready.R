@@ -721,7 +721,8 @@ for (i in species_to_run){
                                         bg = bg_bias,
                                         algorithm = "maxent.jar",
                                         partitions = meth,
-                                        tune.args = list(fc = features, rm = c(0.05,0.5, 1)), # let' test 3 values
+                                        # rm grid changed from c(0.05, 0.5, 1) in 2026 (see docs/CHANGELOG.md)
+                                        tune.args = list(fc = features, rm = c(0.5, 1, 2)),
                                         parallel =  FALSE,
                                         doClamp = T,
                                         updateProgress = TRUE)

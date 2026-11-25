@@ -38,9 +38,11 @@ Develop HSMs for a selected group of species in Canada as a complementary tool t
     - More than 80 observations (Q, H, LQ, LQP, QPT)
 
 - Regularization multiplier (rm): The 'rm' prevents model over-fittig and smooths the distribution, making it more regular. “A smaller RM value will result in a more localized output distribution that fits the given occurrence records better, but is more prone to overfitting. Overfitted models are poorly transferable to novel environments and, thus, not appropriate to project distribution changes under environmental change. A larger RM value will produce a prediction that can be applied more widely"  (<a href="https://www.mdpi.com/1999-4907/11/3/302" target="_blank">Li et al., 2020</a>). “More complex feature classes will require more regularization to yield accurate predictions.” (<a href="https://onlinelibrary.wiley.com/doi/full/10.1111/j.0906-7590.2008.5203.x" target="_blank"> Phillips and Dudík (2008)</a>). We used regularization values (RMs) proposed by (<a href="https://onlinelibrary.wiley.com/doi/full/10.1111/j.0906-7590.2008.5203.x" target="_blank"> Phillips and Dudík (2008)</a>), based on number of observations:
-    - 0.05
-    - 0.50 and,
-    - 1.00 (Default in MaxEnt).
+    - 0.50,
+    - 1.00 (Default in MaxEnt) and,
+    - 2.00.
+
+    The 2024 run used 0.05, 0.50 and 1.00. From 2026, 0.05 was replaced by 2.00, because 0.05 overfit and fit more slowly in testing (see docs/CHANGELOG.md).
  - Data partitioning method
     - Random k-fold cross-validation (more than 25 observations; kfolds = 5, the ENMeval default). Earlier versions of this README said kfolds = 10, but the 2024 run used 5 (see docs/CHANGELOG.md). Whether to move to 10 folds is an open methods question.
     - K-1 Jackknife (less than 25 observations).

@@ -180,7 +180,7 @@ Setup (sections 0–1) runs once, then one large `for (i in species_to_run)` loo
 5. **Background count**: by study-area cells: 40% if <100,000; 20% if <1,000,000; 5% if <2,000,000; 0.1% above.
 6. **Bias layer**: if ≤50 points, drops points with NA predictors. `MASS::kde2d` density over the predictor extent.
 7. **Background points**: sampled from non-NA density cells (see Open methods questions).
-8. **Model**: `ENMevaluate` (`maxent.jar`, `doClamp = TRUE`, `parallel = FALSE`, rm `c(0.05, 0.5, 1)`). Feature classes and partitions by thinned points: ≤10 `L`; 11–15 `L, Q, LQ`; 16–25 `L, Q, H, LQ, QH` (all jackknife); 26–80 `L, Q, H, LQ, QH`; >80 `Q, H, LQ, LQP, QPT` (random k-fold). Partitions are passed as `partitions = meth`, so ENMeval's default random k-fold has 5 folds (as in 2024), not 10. Best model: lowest `or.10p.avg`, ties by highest `auc.val.avg`. Variable importance written to CSV.
+8. **Model**: `ENMevaluate` (`maxent.jar`, `doClamp = TRUE`, `parallel = FALSE`, rm `c(0.5, 1, 2)`; was `c(0.05, 0.5, 1)` in 2024). Feature classes and partitions by thinned points: ≤10 `L`; 11–15 `L, Q, LQ`; 16–25 `L, Q, H, LQ, QH` (all jackknife); 26–80 `L, Q, H, LQ, QH`; >80 `Q, H, LQ, LQP, QPT` (random k-fold). Partitions are passed as `partitions = meth`, so ENMeval's default random k-fold has 5 folds (as in 2024), not 10. Best model: lowest `or.10p.avg`, ties by highest `auc.val.avg`. Variable importance written to CSV.
 9. **Predictions**: cloglog prediction of the best model.
 10. **Uncertainty**: 3 refits with resampled background (`fc = "L"`, `rm = 1`, block partitions); CV across predictions.
 11. **Projection**: continuous and uncertainty to Albers at 1000 m (bilinear).
