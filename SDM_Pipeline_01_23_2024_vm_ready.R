@@ -23,99 +23,40 @@ system.file("java", package="dismo")
 
 # 1. Settings ----------
 
-# 1.1. Creating main folder
+# 1.1. Folders
 
-# Checking of folder exists
-if(!dir.exists("C:/HSM_NCC")){
-  dir.create("C:/HSM_NCC")
-  print("dir created")
-}else{
-  print("dir exists")
-}
+# Repo folder, captured before setwd() so the cleanup functions are sourced from the repo.
+# Run the script from the repo root.
+repo_dir <- getwd()
 
-# Setting main folder as a default
+# Inputs are read relative to the data folder (moves to config in a later step)
 setwd("C:/HSM_NCC")
 
-# 1.2. Creating a directory to save temporary files that will be deleted after process
+# All outputs go under one folder. Dev runs only; never point this at Results_2024.
+output_dir <- "C:/HSM_dev_outputs"
 
-if(!dir.exists("./temp_HMs_to_REMOVE")){
-  dir.create("./temp_HMs_to_REMOVE")
-  print("dir created")
-}else{
-  print("dir exists")
+# 1.2. Creating output and temporary folders
+
+output_subdirs <- c("Continuous_Results", "Binary_Results", "Results_for_calculations",
+                    "Variable Importance", "RDS/Occs", "RDS/Model Predictions",
+                    "Model_stats", "Model_issues", "temp_HMs_to_REMOVE")
+for (d in output_subdirs) {
+  dir.create(file.path(output_dir, d), recursive = TRUE, showWarnings = FALSE)
 }
 
-# Creating directories to save results 
-
-if(!dir.exists("./Results/Variable Importance")){
-  dir.create("./Results/Variable Importance")
-  print("dir created")
-}else{
-  print("dir exists")
-}
-
-
-if(!dir.exists("./Results")){
-  dir.create("./Results")
-  print("dir created")
-}else{
-  print("dir exists")
-}
-
-if(!dir.exists("./Results/Continuous_Results")){
-  dir.create("./Results/Continuous_Results")
-  print("dir created")
-}else{
-  print("dir exists")
-}
-
-if(!dir.exists("./Results/Binary_Results")){
-  dir.create("./Results/Binary_Results")
-  print("dir created")
-}else{
-  print("dir exists")
-}
-
-if(!dir.exists("./Results/Results_for_calculations")){
-  dir.create("./Results/Results_for_calculations")
-  print("dir created")
-}else{
-  print("dir exists")
-}
-
-if(!dir.exists("./Results/Model_stats")){
-  dir.create("./Results/Model_stats")
-  print("dir created")
-}else{
-  print("dir exists")
-} 
-
-if(!dir.exists("./Results/Model_issues")){
-  dir.create("./Results/Model_stats")
-  print("dir created")
-}else{
-  print("dir exists")
-} 
- 
+issues_file <- file.path(output_dir, "Model_issues", "Reported_model_issues.csv")
+temp_dir <- file.path(output_dir, "temp_HMs_to_REMOVE")
 
 # 1.3. Setting temp directory
-rasterOptions(tmpdir=file.path("./temp_HMs_to_REMOVE"))
+rasterOptions(tmpdir = temp_dir)
 
-species_to_run <- c('Lagopus lagopus',
-                    'Lasiurus borealis',
-                    'Lepus americanus',
-                    'Lontra canadensis',
-                    'Lynx canadensis',
-                    'Mergus merganser',
-                    'Ondatra zibethicus',
-                    'Phoca vitulina',
-                    'Sterna paradisaea',
-                    'Ursus americanus',
-                    'Salix vestita',
-                    'Salix reticulata',
-                    'Salix brachycarpa',
-                    'Salix arctica')
-               
+# Step 0 test species (non-sensitive). The 2024 test list:
+# 'Lagopus lagopus', 'Lasiurus borealis', 'Lepus americanus', 'Lontra canadensis',
+# 'Lynx canadensis', 'Mergus merganser', 'Ondatra zibethicus', 'Phoca vitulina',
+# 'Sterna paradisaea', 'Ursus americanus', 'Salix vestita', 'Salix reticulata',
+# 'Salix brachycarpa', 'Salix arctica'
+species_to_run <- c('Lepus europaeus')
+
 
 for (i in species_to_run){
   
@@ -137,14 +78,15 @@ for (i in species_to_run){
   
   # Sourcing species cleanup functions 
   
-  source("Species_data_cleanup_functions_new.R")
+  # Kept inside the loop as in 2024: it also redefines wgs84 (adds +towgs84)
+  source(file.path(repo_dir, "HSM_species_cleanup_functions.R"))
   
   # 2.Occurrences ------------
   
   # 2.1. Loading data from GBIF (https://www.gbif.org/)
 
   myspecies <- i
-  species_rangemap <- read.csv("C:/HSM_NCC/Results/updated_species_list.csv")
+  species_rangemap <- read.csv("./Data/species_list/updated_species_list_taxonomy.csv")
   myspecies_rangemap <- species_rangemap[species_rangemap$Sci.Name == myspecies, ]
   
   sp <- export_gbif_data(myspecies)
@@ -158,7 +100,7 @@ for (i in species_to_run){
     stage <- "GBIF export"
     n <- data.frame(cbind(species_name, date_run, data_point_count, issue, stage))
     dat <- rbind(dat, n)
-    write.table(dat, file= "C:/HSM_NCC/Results/Model_issues/Reported_model_issues.csv", append = T, sep=',', row.names = F, col.names = F)
+    write.table(dat, file = issues_file, append = T, sep=',', row.names = F, col.names = F)
     next
   }
   
@@ -171,7 +113,7 @@ for (i in species_to_run){
     stage <- "GBIF export"
     n <- data.frame(cbind(species_name, date_run, data_point_count, issue, stage))
     dat <- rbind(dat, n)
-    write.table(dat, file= "C:/HSM_NCC/Results/Model_issues/Reported_model_issues.csv", append = T, sep=',', row.names = F, col.names = F)
+    write.table(dat, file = issues_file, append = T, sep=',', row.names = F, col.names = F)
     next
   }
   
@@ -198,7 +140,7 @@ for (i in species_to_run){
     stage <- "Cleanup of species data"
     n <- data.frame(cbind(species_name, date_run, data_point_count, issue, stage))
     dat <- rbind(dat, n)
-    write.table(dat, file= "C:/HSM_NCC/Results/Model_issues/Reported_model_issues.csv", append = T, sep=',', row.names = F, col.names = F)
+    write.table(dat, file = issues_file, append = T, sep=',', row.names = F, col.names = F)
     next
   }
   
@@ -235,7 +177,7 @@ for (i in species_to_run){
     stage <- "Thinning of species data"
     n <- data.frame(cbind(species_name, date_run, data_point_count, issue, stage))
     dat <- rbind(dat, n)
-    write.table(dat, file= "C:/HSM_NCC/Results/Model_issues/Reported_model_issues.csv", append = T, sep=',', row.names = F, col.names = F)
+    write.table(dat, file = issues_file, append = T, sep=',', row.names = F, col.names = F)
     next
   }
   
@@ -695,7 +637,7 @@ for (i in species_to_run){
       stage <- "Removal of NA observations"
       n <- data.frame(cbind(species_name, date_run, data_point_count, issue, stage))
       dat <- rbind(dat, n)
-      write.table(dat, file= "C:/HSM_NCC/Results/Model_issues/Reported_model_issues.csv", append = T, sep=',', row.names = F, col.names = F)
+      write.table(dat, file = issues_file, append = T, sep=',', row.names = F, col.names = F)
       next
     }
     
@@ -826,7 +768,7 @@ for (i in species_to_run){
   v <- variable_importance %>% 
     arrange(desc(permutation.importance))
   
-  write.csv(v, file = paste0("C:/HSM_NCC/Results/Variable Importance/", myspecies, "_variable_importance.csv"))
+  write.csv(v, file = file.path(output_dir, "Variable Importance", paste0(myspecies, "_variable_importance.csv")))
   # 9. Predictions -------
   
   all_model_prediction <- eval.predictions(model_species)
@@ -892,8 +834,8 @@ for (i in species_to_run){
   
   # 90% of records 
   
-  write_rds(occs, paste0("C:/HSM_NCC/Results/RDS/Occs/", myspecies))
-  write_rds(best_model_prediction, paste0("C:/HSM_NCC/Results/RDS/Model Predictions/", myspecies))
+  write_rds(occs, file.path(output_dir, "RDS", "Occs", myspecies))
+  write_rds(best_model_prediction, file.path(output_dir, "RDS", "Model Predictions", myspecies))
   
   pred_vals_presence <- raster::extract(best_model_prediction, occs)
   
@@ -921,14 +863,14 @@ for (i in species_to_run){
   species_uncertainty_nat_grid <- projectRaster(uncertainty, crs = proj4string(nat_grid), res = 1000, method = "bilinear")
   binary_species_prediction_nat_grid <- projectRaster(or.10.threshold.imposed, crs = proj4string(nat_grid), res = 1000, method = "ngb")
   # 12.1.1 Write NCC projected rasters 
-  writeRaster(species_prediction_nat_grid, filename = paste0("C:/HSM_NCC/Results/Continuous_Results/", myspecies,"_continuous.tif"), options = c('TFW = YES'), overwrite = TRUE)
-  writeRaster(species_uncertainty_nat_grid, filename = paste0("C:/HSM_NCC/Results/Continuous_Results/",myspecies, "_uncertainty.tif"), options = c('TFW = YES'), overwrite = TRUE)
-  writeRaster(binary_species_prediction_nat_grid, filename = paste0("C:/HSM_NCC/Results/Binary_Results/",myspecies, ".tif"), options = c('TFW = YES'), datatype= "INT4U", overwrite = TRUE)
-  
-  # 12.2. Write aeac projected rasters for calculations 
-  writeRaster(model_species_prediction_p, filename = paste0("C:/HSM_NCC/Results/Results_for_calculations/", myspecies,"_continuous.tif"), options = c('TFW = YES'), overwrite = TRUE)
-  writeRaster(uncertainty_p, filename = paste0("C:/HSM_NCC/Results/Results_for_calculations/",myspecies, "_uncertainty.tif"), options = c('TFW = YES'), overwrite = TRUE)
-  writeRaster(model_species_prediction_binary_p, filename= paste0("C:/HSM_NCC/Results/Results_for_calculations/",myspecies, "_binary.tif"), options = c('TFW = YES'), datatype= "INT4U", overwrite = TRUE)
+  writeRaster(species_prediction_nat_grid, filename = file.path(output_dir, "Continuous_Results", paste0(myspecies, "_continuous.tif")), options = c('TFW = YES'), overwrite = TRUE)
+  writeRaster(species_uncertainty_nat_grid, filename = file.path(output_dir, "Continuous_Results", paste0(myspecies, "_uncertainty.tif")), options = c('TFW = YES'), overwrite = TRUE)
+  writeRaster(binary_species_prediction_nat_grid, filename = file.path(output_dir, "Binary_Results", paste0(myspecies, ".tif")), options = c('TFW = YES'), datatype= "INT4U", overwrite = TRUE)
+
+  # 12.2. Write aeac projected rasters for calculations
+  writeRaster(model_species_prediction_p, filename = file.path(output_dir, "Results_for_calculations", paste0(myspecies, "_continuous.tif")), options = c('TFW = YES'), overwrite = TRUE)
+  writeRaster(uncertainty_p, filename = file.path(output_dir, "Results_for_calculations", paste0(myspecies, "_uncertainty.tif")), options = c('TFW = YES'), overwrite = TRUE)
+  writeRaster(model_species_prediction_binary_p, filename = file.path(output_dir, "Results_for_calculations", paste0(myspecies, "_binary.tif")), options = c('TFW = YES'), datatype= "INT4U", overwrite = TRUE)
   
   # Report runtime, AUC, OR: 
   end_time <- Sys.time()
@@ -965,10 +907,10 @@ for (i in species_to_run){
   
   n <- data.frame(cbind(species_name, common_landcover_year, landcover_year_used, date_run, data_point_count, run_time, auc_value, or_value, model_result))
   dat <- rbind(dat, n)
-  write.table(dat, file= "C:/HSM_NCC/Results/Model_stats/Reported_model_results.csv", append = T, sep=',', row.names = F, col.names = F)
+  write.table(dat, file = file.path(output_dir, "Model_stats", "Reported_model_results.csv"), append = T, sep=',', row.names = F, col.names = F)
   
   # remove temporary files 
-  temp_fold <- './temp_HMs_to_REMOVE'
+  temp_fold <- temp_dir
   
   # get all files in the directories, recursively
   f <- list.files(temp_fold, include.dirs = F, full.names = T, recursive = T)

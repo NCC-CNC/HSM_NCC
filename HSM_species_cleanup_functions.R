@@ -18,11 +18,7 @@ new.packages <- list.of.packages[!(list.of.packages %in% installed.packages()[,"
 
 if(length(new.packages)) install.packages(new.packages)
 
-lapply(list.of.packages, library, character.only =TRUE) 
-
-
-# Setting main folder as a default
-setwd("C:/HSM_NCC")
+lapply(list.of.packages, library, character.only =TRUE)
 
 
 # 1.5. Setting Projection to preserve area for all files 
