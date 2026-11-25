@@ -13,7 +13,7 @@ Last run about two years ago on Linux VMs on Google Cloud Compute Engine (up to 
 Goal: produce updated results with current R packages, a new GBIF download and updated predictors where newer versions exist. The 2024 outputs are a sanity check, not a reference to match. Work happens on the `batch-automation` branch.
 
 Roadmap (tick off as completed):
-0. [ ] Record the old VM environment; locate old outputs; check the pipeline runs locally on current R packages and list what breaks
+0. [x] Record the old VM environment; locate old outputs; check the pipeline runs locally on current R packages and list what breaks
 1. [ ] TEST_MODE flag + testthat unit tests + smoke test with fixed seed and reference outputs
 2. [ ] Species chosen by index/argument instead of hardcoded vector; skip completed species; CI on pull requests
 3. [ ] Profile: timing logs per numbered section; report where time and memory go
@@ -24,7 +24,7 @@ Roadmap (tick off as completed):
 8. [ ] Batch job config + submit script; copy predictors to local disk per task
 9. [ ] Checkpointing, then Spot VMs
 
-Current step: 0
+Current step: 1
 
 ## Working rules
 
