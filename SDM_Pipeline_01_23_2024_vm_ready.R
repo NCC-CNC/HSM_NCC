@@ -8,8 +8,9 @@ gc()
 
 # 0. Packages required -----------
 
-list.of.packages <- c("spatialEco", "rJava", "raster", "rasterVis", "ggplot2", "countrycode", "CoordinateCleaner", "rgbif", 'dismo', 'ENMeval', 'dplyr', "ecospat",
-                      'adehabitatHR', "sf", "spThin", "virtualspecies", "rnaturalearthdata", "geodata")
+# rnaturalearthdata is not called directly; CoordinateCleaner's "countries" test needs it installed
+list.of.packages <- c("rJava", "raster", "ggplot2", "countrycode", "CoordinateCleaner", 'dismo', 'ENMeval', 'dplyr',
+                      'adehabitatHR', "sf", "spThin", "virtualspecies", "rnaturalearthdata")
 new.packages <- list.of.packages[!(list.of.packages %in% installed.packages()[,"Package"])]
 
 if(length(new.packages)) install.packages(new.packages)
@@ -97,7 +98,7 @@ for (i in species_to_run){
     stage <- "GBIF export"
     n <- data.frame(cbind(species_name, date_run, data_point_count, issue, stage))
     dat <- rbind(dat, n)
-    write.table(dat, file = issues_file, append = T, sep=',', row.names = F, col.names = F)
+    write.table(dat, file = issues_file, append = file.exists(issues_file), sep=',', row.names = F, col.names = !file.exists(issues_file))
     next
   }
   
@@ -110,7 +111,7 @@ for (i in species_to_run){
     stage <- "GBIF export"
     n <- data.frame(cbind(species_name, date_run, data_point_count, issue, stage))
     dat <- rbind(dat, n)
-    write.table(dat, file = issues_file, append = T, sep=',', row.names = F, col.names = F)
+    write.table(dat, file = issues_file, append = file.exists(issues_file), sep=',', row.names = F, col.names = !file.exists(issues_file))
     next
   }
   
@@ -137,7 +138,7 @@ for (i in species_to_run){
     stage <- "Cleanup of species data"
     n <- data.frame(cbind(species_name, date_run, data_point_count, issue, stage))
     dat <- rbind(dat, n)
-    write.table(dat, file = issues_file, append = T, sep=',', row.names = F, col.names = F)
+    write.table(dat, file = issues_file, append = file.exists(issues_file), sep=',', row.names = F, col.names = !file.exists(issues_file))
     next
   }
   
@@ -174,7 +175,7 @@ for (i in species_to_run){
     stage <- "Thinning of species data"
     n <- data.frame(cbind(species_name, date_run, data_point_count, issue, stage))
     dat <- rbind(dat, n)
-    write.table(dat, file = issues_file, append = T, sep=',', row.names = F, col.names = F)
+    write.table(dat, file = issues_file, append = file.exists(issues_file), sep=',', row.names = F, col.names = !file.exists(issues_file))
     next
   }
   
@@ -632,7 +633,7 @@ for (i in species_to_run){
       stage <- "Removal of NA observations"
       n <- data.frame(cbind(species_name, date_run, data_point_count, issue, stage))
       dat <- rbind(dat, n)
-      write.table(dat, file = issues_file, append = T, sep=',', row.names = F, col.names = F)
+      write.table(dat, file = issues_file, append = file.exists(issues_file), sep=',', row.names = F, col.names = !file.exists(issues_file))
       next
     }
     

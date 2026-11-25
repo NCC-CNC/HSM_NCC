@@ -109,7 +109,7 @@ Paths and setup:
 - [ ] Paths are hardcoded and switched by hand between local and VM. Move to config.
 - [x] Species table moved from `C:/Results_RDS/` to `Data/species_list/updated_species_list_taxonomy.csv` (the base `updated_species_list.csv` has no `TAX_GROUP`)
 - [x] Setup block: `Results/Variable Importance` is created before `Results/` exists; the `Model_issues` branch creates `Model_stats`; `RDS/Occs/` and `RDS/Model Predictions/` are never created (now one `dir.create(recursive = TRUE)` loop under `output_dir`)
-- [ ] Runtime package installs → renv/Docker. WorldClimTiles, devtools and usethis were dropped in step 0. Still unused but loaded: `rgbif`, `geodata`, `ecospat`, `spatialEco`, `rasterVis` (`countrycode` is used in the cleanup file).
+- [ ] Runtime package installs → renv/Docker. Unused packages removed in step 0 (WorldClimTiles, devtools, usethis, rgbif, geodata, ecospat, spatialEco, rasterVis); function resolution checked to be unchanged.
 - [ ] GBIF download key hardcoded in `gbif_backbone_species_pull.R`. Move to config; record the DOI in CHANGELOG.md.
 
 Bugs:
@@ -123,7 +123,7 @@ Bugs:
 Robustness:
 - [ ] No `tryCatch`: unexpected errors should be logged to the issues file and the task should exit non-zero so Batch can retry.
 - [ ] Shared CSV appends → per-species files.
-- [ ] Results and issues CSVs have no header row. (Results CSV fixed in step 0: header written when the file is created; issues CSV still has none.)
+- [x] Results and issues CSVs have no header row (header now written when each file is created, matching the 2024 column names)
 - [ ] Temp files are only cleared after a successful species; skipped species leave theirs behind.
 - [ ] Many `plot()` calls inside the loop (go to `Rplots.pdf` under `Rscript`); not needed for outputs.
 
