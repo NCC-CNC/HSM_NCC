@@ -8,12 +8,9 @@ gc()
 
 # 0. Packages required -----------
 
-list.of.packages <- c("usethis", "spatialEco", "devtools", "rJava", "raster", "rasterVis", "devtools", "ggplot2", "countrycode", "CoordinateCleaner", "rgbif", "raster", 'dismo', 'ENMeval', 'dplyr', "ecospat",
-                      'adehabitatHR', "sf", "spThin", "WorldClimTiles", "virtualspecies", "rnaturalearthdata", "geodata")
+list.of.packages <- c("spatialEco", "rJava", "raster", "rasterVis", "ggplot2", "countrycode", "CoordinateCleaner", "rgbif", 'dismo', 'ENMeval', 'dplyr', "ecospat",
+                      'adehabitatHR', "sf", "spThin", "virtualspecies", "rnaturalearthdata", "geodata")
 new.packages <- list.of.packages[!(list.of.packages %in% installed.packages()[,"Package"])]
-
-devtools::install_github("kapitzas/WorldClimTiles") # to load and merge BIOCLIM tiles
-# (https://github.com/kapitzas/WorldClimTiles/blob/master/README.md)
 
 if(length(new.packages)) install.packages(new.packages)
 
@@ -274,10 +271,8 @@ for (i in species_to_run){
   gc()
   # 4.2. Bioclim
   
-  # Idenfitying tiles based on Area of study
-  
-  box_extent_bioclim <- tile_name(as(box_extent_analysis_bf, 'Spatial'), "worldclim") # determine which WorldClim tiles your study area intersects with.
-  
+  # WorldClim 2.1 BIOCLIM is read from local files below (WorldClimTiles no longer used)
+
   # Creating folder
  # if(dir.exists("./bioclim_t")){
   #}else{
