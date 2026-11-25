@@ -705,34 +705,26 @@ for (i in species_to_run){
   meth
   
   # 8.1.2. Partition: select method based on number of occurrences
-  
-  if(!is.null(occs_df)){
-    
-    if(nrow(occs_df) <=25){
-      user_partition  <- get.jackknife(occs_df, bg_bias)
-      
-    }else if(nrow(occs_df) > 25){
-      user_partition  <- get.randomkfold(occs_df, bg_bias, 10)
-    }
-  }
-  
+
+  # In the 2024 run (ENMeval 2.0.4) `method = meth` overrode `partitions = 'user'`, so the
+  # 10-fold user groups built here were ignored and ENMeval used its own partitions:
+  # jackknife for <=25 points, random 5-fold (default kfolds) for >25. ENMeval >= 2.0.5
+  # removed `method`; `partitions = meth` keeps the 2024 behaviour (see docs/CHANGELOG.md).
+
   # 8.1.3. Run model, using ENMeval package (Maxent algorithm)
   gc()
   parallel::detectCores()
-  
+
+  # ENMeval >= 2.0.5 only accepts terra SpatRaster predictors
   model_species <- ENMeval::ENMevaluate(occs = occs_df,
-                                        envs = noncollinear_predictors,
-                                        bg = bg_bias, 
+                                        envs = terra::rast(noncollinear_predictors),
+                                        bg = bg_bias,
                                         algorithm = "maxent.jar",
-                                        method = meth,
-                                        partitions = 'user',
-                                        user.grp = (list(occs.grp = user_partition$occs.grp,
-                                                         bg.grp = user_partition$bg.grp)),
+                                        partitions = meth,
                                         tune.args = list(fc = features, rm = c(0.05,0.5, 1)), # let' test 3 values
                                         parallel =  FALSE,
                                         doClamp = T,
-                                        updateProgress = TRUE,
-                                        parallelType = "doParallel")
+                                        updateProgress = TRUE)
   
   
   # 8.2. Model results 
@@ -767,7 +759,9 @@ for (i in species_to_run){
   # 9. Predictions -------
   
   all_model_prediction <- eval.predictions(model_species)
-  best_model_prediction <- eval.predictions(model_species)[[optimal_model$tune.args]]
+  # ENMeval >= 2.0.5 returns a SpatRaster; convert back to raster for the code below.
+  # Layer name selects the same layer the 2024 factor index did.
+  best_model_prediction <- raster::raster(eval.predictions(model_species)[[as.character(optimal_model$tune.args)]])
   
   plot(best_model_prediction) 
   plot(occs, add=T)
@@ -791,20 +785,19 @@ for (i in species_to_run){
     colnames(bg_bias) <- colnames(occs_df)
     
     model_10[[i]] <- ENMevaluate(occs = occs_df,
-                                 envs = noncollinear_predictors,
-                                 bg = bg_bias, 
+                                 envs = terra::rast(noncollinear_predictors),
+                                 bg = bg_bias,
                                  algorithm = 'maxent.jar',
                                  partitions = 'block',
                                  tune.args = list(fc = "L", rm = 1),
                                  parallel =  FALSE,
-                                 updateProgress = TRUE,
-                                 parallelType = "doParallel"
+                                 updateProgress = TRUE
     )
     
   }
   
   # 10.3. Calculating coefficient of variance
-  model_10_predictions <- stack(lapply(model_10, eval.predictions))
+  model_10_predictions <- stack(lapply(model_10, function(m) raster::raster(eval.predictions(m))))
   uncertainty <- raster::cv(model_10_predictions, na.rm=F)
   
   # 11. Projecting outputs -----------
