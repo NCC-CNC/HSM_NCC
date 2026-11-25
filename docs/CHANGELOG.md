@@ -8,9 +8,10 @@
 ## Changes since the 2024 run
 
 ### Step 0: running on current packages (2026-11)
-- **R / packages**: R 4.6.2 (was 4.3.2 on the VM). ENMeval 2.0.6 (was 2.0.4). Full list: docs/local_packages_step0.csv (added after install).
+- **R / packages**: R 4.6.2 (was 4.3.2 on the VM). Key versions (VM → now): ENMeval 2.0.4 → 2.0.6, terra 1.7-55 → 1.9-60, raster 3.6-26 → 3.6-32, sp 2.1-3 → 2.2-4, sf 1.0-14 → 1.1-3, dismo 1.3-14 → 1.3-16, predicts (new) 0.2-2, virtualspecies 1.6 → 1.6.1, CoordinateCleaner 3.0.1 (same), spThin 0.2.0 (same), adehabitatHR 0.4.21 → 0.4.22, rJava 1.0-6 → 1.0-18. Java 1.8.0_421 locally (VM: 11). Full list: docs/local_packages_step0.csv.
+- **spThin::thin**: terra 1.9 exports its own `thin()`, which masked spThin's because terra is attached later (via virtualspecies). The cleanup file now calls `spThin::thin()` explicitly. No change to outputs.
 - **ENMeval 2.0.5+ (may change results)**: uses terra/predicts instead of raster/dismo, so maxent.jar is now run through `predicts::MaxEnt`. If a model fails on any fold, all its CV statistics are now NA (2.0.4 averaged the remaining folds). Predictors are passed with `terra::rast()`, and predictions are converted back with `raster::raster()`.
 - **Partitioning**: `method = meth` (removed in ENMeval 2.0.5) was replaced with `partitions = meth`. This keeps the 2024 behaviour (jackknife / random 5-fold). The unused 10-fold `get.randomkfold` call was removed. No `set.seed()` yet, so folds are random in both versions.
 - **Species table**: now `Data/species_list/updated_species_list_taxonomy.csv` (4,889 rows, has `TAX_GROUP`). The base `updated_species_list.csv` (4,883 rows) has no `TAX_GROUP` column, which the birds month filter needs.
-- **maxent.jar**: the 2024 jar from the R 4.2 dismo library, copied into predicts/java. Version: to be recorded after install.
+- **maxent.jar**: the 2024 jar from the R 4.2 dismo library, copied into predicts/java and dismo/java. Version 3.4.3 (sha256 prefix a4146134), as reported by ENMeval at run time.
 - **No change to outputs**: the cleanup functions are sourced from the repo (identical code to `Species_data_cleanup_functions_new.R`). `setwd` was removed from the cleanup file. Outputs go to one configurable folder. WorldClimTiles/devtools/usethis were removed (only `tile_name()` was used, and its result was not).

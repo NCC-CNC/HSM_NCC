@@ -124,7 +124,8 @@ plot_gbif_data <- function(data) {
 thin_data <- function(data, thinning_par = 1) {
   
   # run algorithm 
-  Obs_data_thinned <- thin(data, lat.col = 'decimalLatitude', long.col = 'decimalLongitude', spec.col = 'scientificName', thin.par = thinning_par, 
+  # spThin:: because terra (attached later via virtualspecies) also exports thin()
+  Obs_data_thinned <- spThin::thin(data, lat.col = 'decimalLatitude', long.col = 'decimalLongitude', spec.col = 'scientificName', thin.par = thinning_par, 
                            reps = 1,
                            locs.thinned.list.return = TRUE,
                            write.files = FALSE,
