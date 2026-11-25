@@ -144,7 +144,7 @@ for (i in species_to_run){
   # 2.1. Loading data from GBIF (https://www.gbif.org/)
 
   myspecies <- i
-  species_rangemap <- read.csv("C:/Results_RDS/updated_species_list.csv")
+  species_rangemap <- read.csv("C:/HSM_NCC/Results/updated_species_list.csv")
   myspecies_rangemap <- species_rangemap[species_rangemap$Sci.Name == myspecies, ]
   
   sp <- export_gbif_data(myspecies)
@@ -158,7 +158,7 @@ for (i in species_to_run){
     stage <- "GBIF export"
     n <- data.frame(cbind(species_name, date_run, data_point_count, issue, stage))
     dat <- rbind(dat, n)
-    write.table(dat, file= "C:/Results_RDS/Model_issues/Reported_model_issues.csv", append = T, sep=',', row.names = F, col.names = F)
+    write.table(dat, file= "C:/HSM_NCC/Results/Model_issues/Reported_model_issues.csv", append = T, sep=',', row.names = F, col.names = F)
     next
   }
   
@@ -171,7 +171,7 @@ for (i in species_to_run){
     stage <- "GBIF export"
     n <- data.frame(cbind(species_name, date_run, data_point_count, issue, stage))
     dat <- rbind(dat, n)
-    write.table(dat, file= "C:/Results_RDS/Model_issues/Reported_model_issues.csv", append = T, sep=',', row.names = F, col.names = F)
+    write.table(dat, file= "C:/HSM_NCC/Results/Model_issues/Reported_model_issues.csv", append = T, sep=',', row.names = F, col.names = F)
     next
   }
   
@@ -198,7 +198,7 @@ for (i in species_to_run){
     stage <- "Cleanup of species data"
     n <- data.frame(cbind(species_name, date_run, data_point_count, issue, stage))
     dat <- rbind(dat, n)
-    write.table(dat, file= "C:/Results_RDS/Model_issues/Reported_model_issues.csv", append = T, sep=',', row.names = F, col.names = F)
+    write.table(dat, file= "C:/HSM_NCC/Results/Model_issues/Reported_model_issues.csv", append = T, sep=',', row.names = F, col.names = F)
     next
   }
   
@@ -235,7 +235,7 @@ for (i in species_to_run){
     stage <- "Thinning of species data"
     n <- data.frame(cbind(species_name, date_run, data_point_count, issue, stage))
     dat <- rbind(dat, n)
-    write.table(dat, file= "C:/Results_RDS/Model_issues/Reported_model_issues.csv", append = T, sep=',', row.names = F, col.names = F)
+    write.table(dat, file= "C:/HSM_NCC/Results/Model_issues/Reported_model_issues.csv", append = T, sep=',', row.names = F, col.names = F)
     next
   }
   
@@ -695,7 +695,7 @@ for (i in species_to_run){
       stage <- "Removal of NA observations"
       n <- data.frame(cbind(species_name, date_run, data_point_count, issue, stage))
       dat <- rbind(dat, n)
-      write.table(dat, file= "C:/Results_RDS/Model_issues/Reported_model_issues.csv", append = T, sep=',', row.names = F, col.names = F)
+      write.table(dat, file= "C:/HSM_NCC/Results/Model_issues/Reported_model_issues.csv", append = T, sep=',', row.names = F, col.names = F)
       next
     }
     
@@ -826,7 +826,7 @@ for (i in species_to_run){
   v <- variable_importance %>% 
     arrange(desc(permutation.importance))
   
-  write.csv(v, file = paste0("C:/Results_RDS/Variable Importance/", myspecies, "_variable_importance.csv"))
+  write.csv(v, file = paste0("C:/HSM_NCC/Results/Variable Importance/", myspecies, "_variable_importance.csv"))
   # 9. Predictions -------
   
   all_model_prediction <- eval.predictions(model_species)
@@ -892,8 +892,8 @@ for (i in species_to_run){
   
   # 90% of records 
   
-  write_rds(occs, paste0("C:/Results_RDS/RDS/Occs/", myspecies))
-  write_rds(best_model_prediction, paste0("C:/Results_RDS/RDS/Model Predictions/", myspecies))
+  write_rds(occs, paste0("C:/HSM_NCC/Results/RDS/Occs/", myspecies))
+  write_rds(best_model_prediction, paste0("C:/HSM_NCC/Results/RDS/Model Predictions/", myspecies))
   
   pred_vals_presence <- raster::extract(best_model_prediction, occs)
   
@@ -921,14 +921,14 @@ for (i in species_to_run){
   species_uncertainty_nat_grid <- projectRaster(uncertainty, crs = proj4string(nat_grid), res = 1000, method = "bilinear")
   binary_species_prediction_nat_grid <- projectRaster(or.10.threshold.imposed, crs = proj4string(nat_grid), res = 1000, method = "ngb")
   # 12.1.1 Write NCC projected rasters 
-  writeRaster(species_prediction_nat_grid, filename = paste0("C:/Results_RDS/Continuous_Results/", myspecies,"_continuous.tif"), options = c('TFW = YES'), overwrite = TRUE)
-  writeRaster(species_uncertainty_nat_grid, filename = paste0("C:/Results_RDS/Continuous_Results/",myspecies, "_uncertainty.tif"), options = c('TFW = YES'), overwrite = TRUE)
-  writeRaster(binary_species_prediction_nat_grid, filename = paste0("C:/Results_RDS/Binary_Results/",myspecies, ".tif"), options = c('TFW = YES'), datatype= "INT4U", overwrite = TRUE)
+  writeRaster(species_prediction_nat_grid, filename = paste0("C:/HSM_NCC/Results/Continuous_Results/", myspecies,"_continuous.tif"), options = c('TFW = YES'), overwrite = TRUE)
+  writeRaster(species_uncertainty_nat_grid, filename = paste0("C:/HSM_NCC/Results/Continuous_Results/",myspecies, "_uncertainty.tif"), options = c('TFW = YES'), overwrite = TRUE)
+  writeRaster(binary_species_prediction_nat_grid, filename = paste0("C:/HSM_NCC/Results/Binary_Results/",myspecies, ".tif"), options = c('TFW = YES'), datatype= "INT4U", overwrite = TRUE)
   
   # 12.2. Write aeac projected rasters for calculations 
-  writeRaster(model_species_prediction_p, filename = paste0("C:/Results_RDS/Results_for_calculations/", myspecies,"_continuous.tif"), options = c('TFW = YES'), overwrite = TRUE)
-  writeRaster(uncertainty_p, filename = paste0("C:/Results_RDS/Results_for_calculations/",myspecies, "_uncertainty.tif"), options = c('TFW = YES'), overwrite = TRUE)
-  writeRaster(model_species_prediction_binary_p, filename= paste0("C:/Results_RDS/Results_for_calculations/",myspecies, "_binary.tif"), options = c('TFW = YES'), datatype= "INT4U", overwrite = TRUE)
+  writeRaster(model_species_prediction_p, filename = paste0("C:/HSM_NCC/Results/Results_for_calculations/", myspecies,"_continuous.tif"), options = c('TFW = YES'), overwrite = TRUE)
+  writeRaster(uncertainty_p, filename = paste0("C:/HSM_NCC/Results/Results_for_calculations/",myspecies, "_uncertainty.tif"), options = c('TFW = YES'), overwrite = TRUE)
+  writeRaster(model_species_prediction_binary_p, filename= paste0("C:/HSM_NCC/Results/Results_for_calculations/",myspecies, "_binary.tif"), options = c('TFW = YES'), datatype= "INT4U", overwrite = TRUE)
   
   # Report runtime, AUC, OR: 
   end_time <- Sys.time()
@@ -965,7 +965,7 @@ for (i in species_to_run){
   
   n <- data.frame(cbind(species_name, common_landcover_year, landcover_year_used, date_run, data_point_count, run_time, auc_value, or_value, model_result))
   dat <- rbind(dat, n)
-  write.table(dat, file= "C:/Results_RDS/Model_stats/Reported_model_results.csv", append = T, sep=',', row.names = F, col.names = F)
+  write.table(dat, file= "C:/HSM_NCC/Results/Model_stats/Reported_model_results.csv", append = T, sep=',', row.names = F, col.names = F)
   
   # remove temporary files 
   temp_fold <- './temp_HMs_to_REMOVE'

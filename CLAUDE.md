@@ -1,0 +1,186 @@
+# CLAUDE.md
+
+Guidance for Claude Code when working in this repository.
+
+## What this is
+
+R scripts that build Habitat Suitability Models (HSMs / SDMs) for Canadian species for the Nature Conservancy of Canada (with McGill). Each species gets a MaxEnt model (`ENMeval`, `algorithm = "maxent.jar"`) trained on GBIF occurrences and ~1 km environmental predictors, producing continuous, binary and uncertainty rasters. Methods are described in [README.md](README.md). No package structure, linter or tests yet (tests planned, see Testing).
+
+Last run about two years ago on Linux VMs on Google Cloud Compute Engine (up to 16 in parallel). It is being modernized and migrated to Cloud Batch before it is run again. Local development is on Windows.
+
+## Current status
+
+Goal: produce updated results with current R packages, a new GBIF download and updated predictors where newer versions exist. The 2024 outputs are a sanity check, not a reference to match. Work happens on the `batch-automation` branch.
+
+Roadmap (tick off as completed):
+0. [ ] Record the old VM environment; locate old outputs; check the pipeline runs locally on current R packages and list what breaks
+1. [ ] TEST_MODE flag + testthat unit tests + smoke test with fixed seed and reference outputs
+2. [ ] Species chosen by index/argument instead of hardcoded vector; skip completed species; CI on pull requests
+3. [ ] Profile: timing logs per numbered section; report where time and memory go
+4. [ ] Refactor: split the main loop into functions, one per section (see Code quality goals). Outputs must be identical.
+5. [ ] Speed up the slowest sections found in step 3. raster → terra only if I approve it separately.
+6. [ ] Dockerfile + renv; CI builds image and pushes to Artifact Registry tagged with commit SHA
+7. [ ] Predictor prep script: review each source for newer versions (landcover after 2022, DHI/fPAR, WorldClim); build the first versioned set as aligned COGs in GCS with manifest.csv
+8. [ ] Batch job config + submit script; copy predictors to local disk per task
+9. [ ] Checkpointing, then Spot VMs
+
+Current step: 0
+
+## Working rules
+
+**Methods and results**
+- **Do not change modelling methods or results without asking me first.** This includes cleaning filters, thinning distance, buffer distance, background point proportions and sampling, feature classes, the rm grid, partitioning, model selection criteria, uncertainty runs, thresholds and predictor sources.
+- Raise the "Open methods questions" below with me; never fix them silently.
+- Refactoring (steps 4–5) must produce identical smoke-test outputs compared with the baseline set in step 1.
+- In step 0, make only the smallest fixes needed to run on current packages. List each one, and ask before anything larger (such as replacing raster/sp code).
+- Record every methods or data change compared with the 2024 run in CHANGELOG.md (package versions, predictor versions, landcover year range, GBIF download DOI, bug fixes that change results or output labels).
+
+**Git and workflow**
+- Work one roadmap step at a time. Commit after each working change with a clear message.
+- Do not push to or merge into `main`. Push `batch-automation` only when I ask.
+- Run the tests before saying a change is done (once tests exist).
+- When behaviour, paths or how-to-run change, update this file and README.md in the same commit.
+- When a roadmap step or known issue is completed, tick it off here and update "Current step" in the same commit.
+- If a value in this file is still a `<placeholder>`, ask me instead of guessing.
+
+**Data safety**
+- Never commit data, outputs or secrets: GBIF CSVs, rasters, RDS files, results folders, `.Renviron`, key files.
+- Some species are species at risk. Don't print, paste or log occurrence coordinates in chat, commit messages, test output or docs. Use only non-sensitive species for fixtures and examples. Logs may report counts, not locations.
+- Never write to `C:/HSM_NCC/Results_2024` (the 2024 outputs). Local runs write to `C:/HSM_dev_outputs` until outputs are configurable.
+
+**Environment**
+- Local development is on Windows (VS Code, PowerShell). Production is a Linux container on Cloud Batch. Code must work on both: `file.path()` and forward slashes, no `\\`, no drive letters outside config, no Windows-only tools.
+- Give terminal commands for PowerShell (e.g. `$env:SDM_DATA_DIR = "C:/HSM_NCC"`).
+- `gcloud` is not installed yet; I use the GCP console. Give console steps for anything in GCP until I say it's installed.
+- GCP: read-only actions are fine. Ask before anything that creates, changes or deletes resources or costs money.
+
+## Code quality goals
+
+Cleaner:
+- The main loop becomes `run_species(species, config)`, calling one function per section, e.g. `clean_occurrences()`, `build_study_area()`, `prepare_predictors()`, `sample_background()`, `fit_model()`, `estimate_uncertainty()`, `write_outputs()`.
+- Functions live in `R/` files grouped by section; the main script only reads config and calls `run_species()`.
+- Functions take inputs as arguments and return results. No global variables, `setwd()` or hardcoded paths.
+- Repeated blocks become loops or helpers (19 BIOCLIM layers, 8 landcover classes, 3 fPAR bands, the "write issue row and skip" block).
+- Remove dead code (unused WorldClimTiles calls, stray `R.Version()`/print lines, plots inside the loop); snake_case naming; short *why* comments; keep section numbers.
+- `HSM_example.Rmd` reads saved outputs instead of the global environment, so it knits on its own.
+
+More efficient:
+- Optimize only what profiling (step 3) shows is slow. Report before/after timings.
+- Prefer parallelism inside a species (ENMeval `parallel = TRUE`, uncertainty refits in parallel) and avoiding repeated raster reads, crops and resamples.
+- Watch memory: the Java heap needs 64 GB, and parallel workers multiply memory use.
+
+## Target environment
+
+- GCP project: `hip-computer-400213`; region: `northamerica-northeast2` (Toronto; old VMs in zone `northamerica-northeast2-b`)
+- Bucket: `gs://<bucket>/` with `config/`, `occurrences/`, `predictors/vYYYY-MM/`, `outputs/`
+- Artifact Registry image: `northamerica-northeast2-docker.pkg.dev/hip-computer-400213/sdm/sdm:<commit-sha>`
+- Current predictor version: `<vYYYY-MM>`
+- Container: Linux, `rocker/geospatial` base, Java for `maxent.jar`, packages from `renv.lock`. No package installs at run time.
+- Machine type: >64 GB RAM for the Java heap (old VMs: `e2-highmem-16`, 16 vCPUs, 128 GB)
+- 2024 VM environment: `docs/vm_environment.md` and `docs/vm_packages.csv`
+- Species to run: 4,883; up to ~20 h each. Before any full Batch run, estimate the cost and ask me. A GCP budget alert must be set up first.
+
+## Paths and configuration (migration target)
+
+- All absolute paths and `setwd()` calls move to one config (env vars or `config.yml`: `SDM_DATA_DIR`, `SDM_OUTPUT_DIR`, `SDM_PREDICTOR_VERSION`), so the same code runs on Windows and Linux. Linux paths are case-sensitive.
+- Inputs (species table, occurrences, predictors, range maps) live under the data dir; all outputs under the output dir.
+- Species selection: a species list file + `BATCH_TASK_INDEX` on Batch, or a command-line argument locally.
+- Java heap set from an env var (e.g. `SDM_JAVA_HEAP`), before `rJava`/`dismo` load.
+- Each species writes its own results/issues file; a separate step combines them. Parallel tasks never append to a shared file.
+- Each run writes `run_metadata.json` next to its outputs: species, date, git commit, image tag, predictor version, GBIF DOI, seed, key package versions, AUC, OR and quality label.
+
+## Testing (planned for step 1; not built yet)
+
+- Run tests: `Rscript -e "testthat::test_dir('tests')"`
+- TEST_MODE: env var `SDM_TEST_MODE=true` (PowerShell: `$env:SDM_TEST_MODE = "true"`). Target: under 10 minutes per species on a laptop. It reduces data size and repetitions only; it never changes cleaning rules, selection criteria or thresholds:
+  - Inputs from `tests/fixtures/`; outputs to a temporary folder, never real results
+  - Two non-sensitive fixture species: one ≤25 points (jackknife), one >25 (k-fold); ideally one with a range map, one with the MCP
+  - Small clipped predictors at ~5 km, including a clipped `constant_grid.tif`; collinearity removal still runs
+  - Background capped at ~500 points; rm grid `c(1)` and one feature class; 3 folds instead of 10; 2 uncertainty refits instead of 3
+  - Java heap `-Xmx4g`; fixed `set.seed()` so outputs can be compared against saved reference values
+
+## Known issues to fix
+
+Fix without changing methods; log anything that changes outputs or labels in CHANGELOG.md.
+
+Paths and setup:
+- [ ] Sourced filename mismatch: script sources `Species_data_cleanup_functions_new.R`; repo file is `HSM_species_cleanup_functions.R`
+- [ ] `setwd("C:/HSM_NCC")` inside the cleanup functions file
+- [ ] Paths are hardcoded and switched by hand between local and VM. Move to config.
+- [x] Species table moved from `C:/Results_RDS/` to `Data/`
+- [ ] Setup block: `Results/Variable Importance` is created before `Results/` exists; the `Model_issues` branch creates `Model_stats`; `RDS/Occs/` and `RDS/Model Predictions/` are never created
+- [ ] Runtime package installs (including `kapitzas/WorldClimTiles` from GitHub) → renv/Docker. WorldClimTiles is only used for `tile_name()`, whose result is unused, so it (and `devtools`/`usethis`) can likely be dropped. Check other possibly unused packages (`rgbif`, `geodata`, `ecospat`, `spatialEco`, `rasterVis`, `countrycode`).
+- [ ] GBIF download key hardcoded in `gbif_backbone_species_pull.R`. Move to config; record the DOI in CHANGELOG.md.
+
+Bugs:
+- [ ] BIOCLIM layer names: every `names()` call assigns to `bioclim_1`, so bio_2–19 keep file names and bio_1 ends up "Precipitation of Coldest Quarter". bio_7 is mislabelled (should be Temperature Annual Range). Affects variable importance labels.
+- [ ] `write_rds()` needs `readr`, which isn't in the package list. Check it's loaded or use `saveRDS()`.
+- [ ] No `set.seed()`: background sampling and k-fold partitions aren't reproducible.
+- [ ] Optimal model selection returns several rows if `or.10p.avg` and `auc.val.avg` both tie; `[[optimal_model$tune.args]]` then fails.
+- [ ] `model_result` is undefined if AUC or OR is NA, which stops the run.
+- [ ] Inner uncertainty loop reuses `i`.
+
+Robustness:
+- [ ] No `tryCatch`: unexpected errors should be logged to the issues file and the task should exit non-zero so Batch can retry.
+- [ ] Shared CSV appends → per-species files.
+- [ ] Results and issues CSVs have no header row.
+- [ ] Temp files are only cleared after a successful species; skipped species leave theirs behind.
+- [ ] Many `plot()` calls inside the loop (go to `Rplots.pdf` under `Rscript`); not needed for outputs.
+
+## Open methods questions (ask me; do not change without approval)
+
+- **Background sampling weights:** `bg_bias` uses `prob = values(!is.na(obs_density_a_wgs84))`, i.e. 1 for every non-NA cell, so the KDE bias layer doesn't appear to weight the background. The density raster covers the full bounding box, so background points may fall outside the study-area polygon.
+- **Background proportions:** comments say "1%" but the code uses 0.1% for ≥2,000,000 cells; the 0.025% branch for ≥3,000,000 cells is unreachable.
+- **NA-removal step** (section 6) runs only when there are ≤50 thinned points; the comment says 25.
+- **MCP buffer** is 100 km. Confirm this matches the README.
+- **National grid outputs** are reprojected to the grid's CRS at 1000 m but not aligned to its cells (no `to = nat_grid`).
+- **Binary threshold:** cells equal to the 10th-percentile value are classified 0 (`x <= threshold`).
+
+## Running
+
+- `Rscript SDM_Pipeline_01_23_2024_vm_ready.R`. To choose species, edit the hardcoded `species_to_run` vector near the top (currently 14 test species).
+- Java heap is set on line 1 (`options(java.parameters = "-Xmx64g")`) and must run before `rJava`/`dismo` load. Restart R to change it.
+- [HSM_example.Rmd](HSM_example.Rmd) only knits after a pipeline iteration has run in the same session (it uses global objects such as `myspecies`, `best_model_prediction`, `uncertainty_p`).
+- [gbif_backbone_species_pull.R](gbif_backbone_species_pull.R) is a one-off: matches species to the GBIF backbone, submits an `occ_download` (CA/US, uncertainty ≤1000 m, HUMAN_OBSERVATION/OCCURRENCE), and splits the result into one CSV per species.
+
+## Filesystem layout (outside the repo)
+
+Inputs (under `C:/HSM_NCC`, the working directory):
+- Species table: `Data/updated_species_list.csv` (columns used: `Sci.Name`, `TAX_GROUP`, `Range`)
+- Occurrences: `Data/2026_01_21_CA_GBIF_List/<Species name>.csv`
+- ECCC range maps: `Data/ECCC_Polygons/<Species name>.shp` (used when `Range == "Yes"`)
+- Topography (EarthEnv): `Data/Topographic_Index/{vrm,roughness,slope,eastness,northness}_1KMmn_GMTEDmd.tif`
+- WorldClim 2.1 BIOCLIM: `bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_{1..19}.tif`
+- DHI / fPAR: all `.tif` in `Data/fpar_can/` (bands 1–3, averaged across files)
+- Lakes: `Data/Lakes/Lakes_100_wgs84.tif` (100 m, aggregated to 1 km percentage)
+- Landcover: `Data/Landcover/<class>_reclass/landcover_<year>_<class>_resample.tif` (bare_areas, cropland, flooded_vegetation, grassland, other_vegetation, snow_ice, forests, urban; 1992–2022)
+- National grid: `Data/national_grid/constant_grid.tif`
+- `maxent.jar`: `C:/Users/Nikol Dimitrov/AppData/Local/R/win-library/4.2/dismo/java` (R 4.2 library; will change if R is upgraded). Must be included in the Docker image.
+
+Outputs:
+- `C:/HSM_NCC/Results_2024/`: 2024 outputs. Read-only.
+- `C:/HSM_dev_outputs/`: scratch outputs from local development runs. Safe to delete.
+- The script currently writes to `C:/HSM_NCC/Results/`: `Continuous_Results/` and `Binary_Results/` (national grid CRS), `Results_for_calculations/` (Albers), `Variable Importance/`, `RDS/Occs/`, `RDS/Model Predictions/`, `Model_stats/Reported_model_results.csv`, `Model_issues/Reported_model_issues.csv`.
+- `./temp_HMs_to_REMOVE`: raster tmpdir, emptied after each successful species.
+
+On the old Linux VMs: data at `/home/sdm_ncc2023/Documents/HSM_NCC`, outputs at `.../HSM_NCC/Results`. How paths were switched is unknown.
+
+## Pipeline architecture ([SDM_Pipeline_01_23_2024_vm_ready.R](SDM_Pipeline_01_23_2024_vm_ready.R))
+
+Setup (sections 0–1) runs once, then one large `for (i in species_to_run)` loop. Use the numbered comment sections to navigate:
+
+0. **Packages**: installs missing CRAN packages, always reinstalls `WorldClimTiles` from GitHub, loads all.
+1. **Settings**: `setwd("C:/HSM_NCC")`, creates result folders, sets raster tmpdir. Projections: `wgs84`; `aeac` = Canada Albers (ESRI:102001).
+2. **Occurrences**: reads the species table and species CSV, `clean_gbif_data()` (CoordinateCleaner, uncertainty ≤1 km, basis-of-record, individualCount). Birds limited to months 4–8. Landcover year = mode of observation years, clamped to 1992–2022. `thin_data()` thins to 1 km.
+3. **Study area**: ECCC range map if `Range == "Yes"`, otherwise a 100% MCP buffered 100 km.
+4. **Predictors**: cropped, masked and resampled (nearest neighbour) to the VRM layer: topography (4.1), 19 BIOCLIM (4.2), fPAR bands 1–3 (4.3), lakes (4.4), 8 landcover classes for `land_year` (4.5). Stacked, dropping fPAR/landcover layers with max 0 (4.6). `removeCollinearity` at 0.70 (4.7).
+5. **Background count**: by study-area cells: 40% if <100,000; 20% if <1,000,000; 5% if <2,000,000; 0.1% above.
+6. **Bias layer**: if ≤50 points, drops points with NA predictors. `MASS::kde2d` density over the predictor extent.
+7. **Background points**: sampled from non-NA density cells (see Open methods questions).
+8. **Model**: `ENMevaluate` (`maxent.jar`, `doClamp = TRUE`, `parallel = FALSE`, rm `c(0.05, 0.5, 1)`). Feature classes and partitions by thinned points: ≤10 `L`; 11–15 `L, Q, LQ`; 16–25 `L, Q, H, LQ, QH` (all jackknife); 26–80 `L, Q, H, LQ, QH`; >80 `Q, H, LQ, LQP, QPT` (random 10-fold). Best model: lowest `or.10p.avg`, ties by highest `auc.val.avg`. Variable importance written to CSV.
+9. **Predictions**: cloglog prediction of the best model.
+10. **Uncertainty**: 3 refits with resampled background (`fc = "L"`, `rm = 1`, block partitions); CV across predictions.
+11. **Projection**: continuous and uncertainty to Albers at 1000 m (bilinear).
+12. **Threshold and outputs**: binary from the 10th-percentile training-presence value. Writes RDS, rasters (national grid CRS and Albers) and one row to `Reported_model_results.csv` (landcover years, point count, run time, AUC, OR, quality label: AUC ≥ 0.75 informative; OR ≤ 0.25 normal, 0.25–0.5 some concern, > 0.5 high concern).
+
+**Failure handling:** no `tryCatch`. If a species has no data or <5 points after export, cleaning, thinning or NA removal, the script appends `(species, date, count, issue, stage)` to `Reported_model_issues.csv` and calls `next`. Any other error stops the batch.
