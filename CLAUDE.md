@@ -116,7 +116,9 @@ Paths and setup:
 Bugs:
 - [ ] BIOCLIM layer names: every `names()` call assigns to `bioclim_1`, so bio_2–19 keep file names and bio_1 ends up "Precipitation of Coldest Quarter". bio_7 is mislabelled (should be Temperature Annual Range). Affects variable importance labels.
 - [ ] `write_rds()` needs `readr`, which isn't in the main package list. It works only because the cleanup file loads readr; make it explicit when refactoring.
-- [ ] No `set.seed()`: background sampling and k-fold partitions aren't reproducible.
+- [x] No `set.seed()`: thinning, collinear variable choice, background sampling and k-fold partitions weren't reproducible. Now seeded per step from `SDM_SEED` (`seed_step()`). Checked on Lepus europaeus: same seed with raster in memory vs forced to disk gives identical models, binary maps, variable importance and AUC/OR; continuous/uncertainty differ only at float32 rounding (≤4e-6).
+- [ ] RDS model predictions: `write_rds(best_model_prediction)` saves only a pointer when raster holds the layer in a temp file, and the temp folder is emptied after each species, so the RDS can't be read later. Seen with `rasterOptions(todisk = TRUE)`; on a VM this happens whenever raster decides to work on disk (large species).
+- [ ] raster temp files default to float32 (`FLT4S`), so results can differ slightly depending on whether raster works in memory or on disk (seen: up to ~1e-4 in fPAR layers). `rasterOptions(datatype = "FLT8S")` would remove this; ask before changing.
 - [ ] Optimal model selection returns several rows if `or.10p.avg` and `auc.val.avg` both tie; `[[optimal_model$tune.args]]` then fails.
 - [ ] `model_result` is undefined if AUC or OR is NA, which stops the run.
 - [ ] Inner uncertainty loop reuses `i`.
@@ -136,6 +138,7 @@ Robustness:
 - **Dropped occurrences:** the section 6 NA-removal step only runs for ≤50 thinned points. For larger species, occurrences with NA predictors are silently dropped by ENMeval (112 of 200 for Mus musculus), while feature classes and the reported point count still use the pre-drop number.
 - **Background proportions:** comments say "1%" but the code uses 0.1% for ≥2,000,000 cells; the 0.025% branch for ≥3,000,000 cells is unreachable.
 - **NA-removal step** (section 6) runs only when there are ≤50 thinned points; the comment says 25.
+- **Collinear variable choice:** `removeCollinearity(select.variables = TRUE)` keeps one variable per correlated group (|r| > 0.70) chosen at random. In 2024 this was unseeded, so the predictor set for a species could change between runs (Lepus europaeus: 5 of 21 layers differed between two runs). Now reproducible via the seed, but still random rather than rule-based.
 - **MCP buffer** is 100 km. Confirm this matches the README.
 - **National grid outputs** are reprojected to the grid's CRS at 1000 m but not aligned to its cells (no `to = nat_grid`).
 - **Binary threshold:** cells equal to the 10th-percentile value are classified 0 (`x <= threshold`).
@@ -146,6 +149,7 @@ Robustness:
 - Outputs go to `output_dir` near the top of the script (`C:/HSM_dev_outputs`).
 - Background sampling: env var `SDM_BG_METHOD` = `bbox` (default, 2024 behaviour) or `study_area` (only cells with all predictors non-NA). It applies to the main model and the uncertainty refits. PowerShell: `$env:SDM_BG_METHOD = "study_area"`. Comparison: [docs/experiments/background_sampling.md](docs/experiments/background_sampling.md).
 - Background count: env var `SDM_BG_COUNT` = `rule` (default, section 5 proportions) or a positive whole number used instead (capped at the valid cells with `study_area`). PowerShell: `$env:SDM_BG_COUNT = "20000"`.
+- Random seed: env var `SDM_SEED` (default `2026`). The pipeline re-seeds before each random step as `SDM_SEED + offset` (offsets 1–5 and 11–33), so seeds for replicate runs should be at least 60 apart (e.g. 2026, 3026). PowerShell: `$env:SDM_SEED = "3026"`.
 - ENMeval >= 2.0.5 runs maxent.jar through `predicts`: `maxent.jar` must be in `system.file("java", package = "predicts")`.
 - Java heap is set on line 1 (`options(java.parameters = "-Xmx64g")`) and must run before `rJava`/`dismo` load. Restart R to change it.
 - [HSM_example.Rmd](HSM_example.Rmd) only knits after a pipeline iteration has run in the same session (it uses global objects such as `myspecies`, `best_model_prediction`, `uncertainty_p`).

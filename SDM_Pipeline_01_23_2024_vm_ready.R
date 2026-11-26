@@ -54,6 +54,16 @@ if (!bg_method %in% c("bbox", "study_area")) {
   stop("SDM_BG_METHOD must be 'bbox' or 'study_area', not '", bg_method, "'")
 }
 
+# Random seed (env var SDM_SEED, default 2026). The seed is set again right before each random
+# step (thinning, collinear variable choice, background points, k-fold partitions, uncertainty
+# refits). Step offsets: 1-5 main model, 10*i + 1..3 refit i. One set.seed() per
+# species is not enough: raster names its temp files with sample(), so whenever it writes to disk
+# (which depends on free RAM) it uses up random numbers and shifts every later draw.
+run_seed <- Sys.getenv("SDM_SEED", "2026")
+if (!grepl("^[0-9]+$", run_seed)) stop("SDM_SEED must be a whole number, not '", run_seed, "'")
+run_seed <- as.integer(run_seed)
+seed_step <- function(step) set.seed(run_seed + step)
+
 # Background point count (env var SDM_BG_COUNT): "rule" (default, section 5 proportions) or a
 # positive whole number used instead of the rule. With "study_area" a count larger than the
 # number of valid cells is capped at the valid cells.
@@ -69,15 +79,18 @@ valid_predictor_cells <- function(predictors) {
   which(ok)
 }
 
-# Returns a matrix of background coordinates (x, y)
-sample_background <- function(n, density, predictors, method, valid_cells = NULL) {
+# Returns a matrix of background coordinates (x, y). Raster operations run before seed_step(step)
+# so that temp files written by raster can't shift the draw.
+sample_background <- function(n, density, predictors, method, valid_cells = NULL, step) {
   if (method == "bbox") {
-    # Unchanged 2024 expression, so outputs with the default are identical
-    return(xyFromCell(!is.na(density),
-                      sample(ncell(!is.na(density)),
-                             n,
-                             prob =  values(!is.na(density)))))
+    # Same sample() call as the 2024 expression: uniform over non-NA density cells
+    not_na <- !is.na(density)
+    n_cells <- ncell(not_na)
+    weights <- values(not_na)
+    seed_step(step)
+    return(xyFromCell(not_na, sample(n_cells, n, prob = weights)))
   }
+  seed_step(step)
   cells <- valid_cells[sample.int(length(valid_cells), min(n, length(valid_cells)))]
   xyFromCell(predictors, cells)
 }
@@ -200,6 +213,7 @@ for (i in species_to_run){
   
   # 2.4. Spatial thinning
   
+  seed_step(1)
   obs_thin <- thin_data(cl_species)
   gc()
   
@@ -588,6 +602,7 @@ for (i in species_to_run){
   # 4.7. Removing collinear variables
   
   # Calculating collinearity
+  seed_step(5)  # select.variables = TRUE keeps one variable per correlated group, chosen with sample()
   collinearity_test <- removeCollinearity(predictors,
                                           multicollinearity.cutoff = 0.70, 
                                           plot = F, select.variables = T, sample.points = FALSE)
@@ -710,14 +725,15 @@ for (i in species_to_run){
     dplyr::rename(Longitude = X,  Latitude =  Y)
   
   # 7.2. creating pseudo-absences
-  
+
+  seed_step(2)
   bg_points <- dismo::randomPoints(obs_density_a_wgs84, n = background_points) %>% as.data.frame()
   colnames(bg_points) <- colnames(occs)
   
   # 7.3. background (method set by SDM_BG_METHOD)
   bg_valid_cells <- if (bg_method == "study_area") valid_predictor_cells(noncollinear_predictors) else NULL
   bg_bias <- sample_background(nrow(bg_points), obs_density_a_wgs84, noncollinear_predictors,
-                               bg_method, bg_valid_cells)
+                               bg_method, bg_valid_cells, step = 3)
   colnames(bg_bias) <- colnames(occs_df)
   gc()
   
@@ -756,9 +772,11 @@ for (i in species_to_run){
   gc()
   parallel::detectCores()
 
-  # ENMeval >= 2.0.5 only accepts terra SpatRaster predictors
+  # ENMeval >= 2.0.5 only accepts terra SpatRaster predictors (converted before seeding)
+  envs_terra <- terra::rast(noncollinear_predictors)
+  seed_step(4)  # random k-fold partitions are drawn inside ENMevaluate
   model_species <- ENMeval::ENMevaluate(occs = occs_df,
-                                        envs = terra::rast(noncollinear_predictors),
+                                        envs = envs_terra,
                                         bg = bg_bias,
                                         algorithm = "maxent.jar",
                                         partitions = meth,
@@ -816,16 +834,18 @@ for (i in species_to_run){
   for(i in 1:3){
     cat(paste0("Testing background points_model_", i), '\n')
     
+    seed_step(10 * i + 1)
     bg_points <- dismo::randomPoints(obs_density_a_wgs84, n = background_points) %>% as.data.frame()
     colnames(bg_points) <- colnames(obs_thin)
-    
+
     # 10.2. background (same method as the main model)
     bg_bias <- sample_background(nrow(bg_points), obs_density_a_wgs84, noncollinear_predictors,
-                                 bg_method, bg_valid_cells)
+                                 bg_method, bg_valid_cells, step = 10 * i + 2)
     colnames(bg_bias) <- colnames(occs_df)
     
+    seed_step(10 * i + 3)
     model_10[[i]] <- ENMevaluate(occs = occs_df,
-                                 envs = terra::rast(noncollinear_predictors),
+                                 envs = envs_terra,
                                  bg = bg_bias,
                                  algorithm = 'maxent.jar',
                                  partitions = 'block',

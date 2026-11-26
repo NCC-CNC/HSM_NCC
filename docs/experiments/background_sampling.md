@@ -66,6 +66,7 @@ Side-by-side continuous maps (same 0–1 scale, no occurrence points):
 - Neither option uses the KDE bias weights. The other half of the open question, whether `bg_bias` should be weighted by `obs_density`, is untouched.
 - Option B changes the effective number of background points, not only where they are. Some of the differences may come from the count rather than the location.
 - Runtimes are single runs on a laptop.
+- **"Same seed" was not strictly the same random draws** (found later, 2026-11-26). These runs used one `set.seed(2026)` per species. raster's temp-file names use `sample()`, and the collinearity step picks variables at random, so A and B may also have differed in their predictor sets and CV folds, not only in background sampling. The pipeline now re-seeds before each random step (`SDM_SEED`). The A vs B differences above should be read with that in mind; the background count experiment uses the new seeding.
 
 ## Decision needed
 
