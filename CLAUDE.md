@@ -66,8 +66,9 @@ Cleaner:
 
 More efficient:
 - Optimize only what profiling (step 3) shows is slow. Report before/after timings.
-- Prefer parallelism inside a species (ENMeval `parallel = TRUE`, uncertainty refits in parallel) and avoiding repeated raster reads, crops and resamples.
-- Watch memory: the Java heap needs 64 GB, and parallel workers multiply memory use.
+- Run MaxEnt sequentially: keep ENMeval `parallel = FALSE` and the uncertainty refits one after another, and run one pipeline R process per machine. Parallel MaxEnt runs cause Java `OutOfMemoryError`; ENMeval then records failed folds as NA statistics, so the run can finish with wrong results. Parallelism comes from running many species at once, one species per Batch task/VM.
+- Speed up by avoiding repeated raster reads, crops and resamples instead.
+- Watch memory: each R process sets a 64 GB Java heap. When testing, check logs for `OutOfMemoryError` or `OpenBLAS error` before trusting results.
 
 ## Target environment
 
