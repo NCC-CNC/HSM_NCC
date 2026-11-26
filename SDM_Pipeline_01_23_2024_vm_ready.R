@@ -96,7 +96,9 @@ sample_background <- function(n, density, predictors, method, valid_cells = NULL
 }
 
 # 1.3. Setting temp directory
-rasterOptions(tmpdir = temp_dir)
+# float64 temp files: raster's default (float32) rounds values whenever it works on disk instead of
+# in memory, which depends on free RAM, so results could differ between machines
+rasterOptions(tmpdir = temp_dir, datatype = "FLT8S")
 
 # Step 0 test species (non-sensitive). The 2024 test list:
 # 'Lagopus lagopus', 'Lasiurus borealis', 'Lepus americanus', 'Lontra canadensis',
@@ -911,13 +913,13 @@ for (i in species_to_run){
   species_uncertainty_nat_grid <- projectRaster(uncertainty, crs = proj4string(nat_grid), res = 1000, method = "bilinear")
   binary_species_prediction_nat_grid <- projectRaster(or.10.threshold.imposed, crs = proj4string(nat_grid), res = 1000, method = "ngb")
   # 12.1.1 Write NCC projected rasters 
-  writeRaster(species_prediction_nat_grid, filename = file.path(output_dir, "Continuous_Results", paste0(myspecies, "_continuous.tif")), options = c('TFW = YES'), overwrite = TRUE)
-  writeRaster(species_uncertainty_nat_grid, filename = file.path(output_dir, "Continuous_Results", paste0(myspecies, "_uncertainty.tif")), options = c('TFW = YES'), overwrite = TRUE)
+  writeRaster(species_prediction_nat_grid, filename = file.path(output_dir, "Continuous_Results", paste0(myspecies, "_continuous.tif")), options = c('TFW = YES'), datatype = "FLT4S", overwrite = TRUE)  # float32 as in 2024
+  writeRaster(species_uncertainty_nat_grid, filename = file.path(output_dir, "Continuous_Results", paste0(myspecies, "_uncertainty.tif")), options = c('TFW = YES'), datatype = "FLT4S", overwrite = TRUE)  # float32 as in 2024
   writeRaster(binary_species_prediction_nat_grid, filename = file.path(output_dir, "Binary_Results", paste0(myspecies, ".tif")), options = c('TFW = YES'), datatype= "INT4U", overwrite = TRUE)
 
   # 12.2. Write aeac projected rasters for calculations
-  writeRaster(model_species_prediction_p, filename = file.path(output_dir, "Results_for_calculations", paste0(myspecies, "_continuous.tif")), options = c('TFW = YES'), overwrite = TRUE)
-  writeRaster(uncertainty_p, filename = file.path(output_dir, "Results_for_calculations", paste0(myspecies, "_uncertainty.tif")), options = c('TFW = YES'), overwrite = TRUE)
+  writeRaster(model_species_prediction_p, filename = file.path(output_dir, "Results_for_calculations", paste0(myspecies, "_continuous.tif")), options = c('TFW = YES'), datatype = "FLT4S", overwrite = TRUE)  # float32 as in 2024
+  writeRaster(uncertainty_p, filename = file.path(output_dir, "Results_for_calculations", paste0(myspecies, "_uncertainty.tif")), options = c('TFW = YES'), datatype = "FLT4S", overwrite = TRUE)  # float32 as in 2024
   writeRaster(model_species_prediction_binary_p, filename = file.path(output_dir, "Results_for_calculations", paste0(myspecies, "_binary.tif")), options = c('TFW = YES'), datatype= "INT4U", overwrite = TRUE)
   
   # Report runtime, AUC, OR: 
