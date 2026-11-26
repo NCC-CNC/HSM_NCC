@@ -130,7 +130,7 @@ Robustness:
 ## Open methods questions (ask me; do not change without approval)
 
 - **Cross-validation folds:** the 2024 run used random 5-fold for >25 points (ENMeval 2.0.4 let `method` override the 10-fold user groups; see docs/CHANGELOG.md). Step 0 keeps 5-fold via `partitions = meth`. Decide whether to move to the 10 folds the README originally described.
-- **Background sampling weights:** `bg_bias` uses `prob = values(!is.na(obs_density_a_wgs84))`, i.e. 1 for every non-NA cell, so the KDE bias layer doesn't appear to weight the background. The density raster covers the full bounding box, so background points may fall outside the study-area polygon.
+- **Background sampling weights:** `bg_bias` uses `prob = values(!is.na(obs_density_a_wgs84))`, i.e. 1 for every non-NA cell, so the KDE bias layer doesn't appear to weight the background. The density raster covers the full bounding box, so background points may fall outside the study-area polygon. Confirmed: with `bbox` only 36–39% of the intended points are used. `SDM_BG_METHOD=study_area` is available; see docs/experiments/background_sampling.md. Decision pending; KDE weighting not yet addressed.
 - **Background proportions:** comments say "1%" but the code uses 0.1% for ≥2,000,000 cells; the 0.025% branch for ≥3,000,000 cells is unreachable.
 - **NA-removal step** (section 6) runs only when there are ≤50 thinned points; the comment says 25.
 - **MCP buffer** is 100 km. Confirm this matches the README.
@@ -141,6 +141,7 @@ Robustness:
 
 - Run from the repo root (the cleanup functions are sourced from there): `cd C:\Github\HSM_NCC; & "C:\Program Files\R\R-4.6.2\bin\Rscript.exe" SDM_Pipeline_01_23_2024_vm_ready.R`. To choose species, edit the hardcoded `species_to_run` vector near the top (currently `Lepus europaeus` for step 0; the 2024 14-species list is in a comment).
 - Outputs go to `output_dir` near the top of the script (`C:/HSM_dev_outputs`).
+- Background sampling: env var `SDM_BG_METHOD` = `bbox` (default, 2024 behaviour) or `study_area` (only cells with all predictors non-NA). It applies to the main model and the uncertainty refits. PowerShell: `$env:SDM_BG_METHOD = "study_area"`. Comparison: [docs/experiments/background_sampling.md](docs/experiments/background_sampling.md).
 - ENMeval >= 2.0.5 runs maxent.jar through `predicts`: `maxent.jar` must be in `system.file("java", package = "predicts")`.
 - Java heap is set on line 1 (`options(java.parameters = "-Xmx64g")`) and must run before `rJava`/`dismo` load. Restart R to change it.
 - [HSM_example.Rmd](HSM_example.Rmd) only knits after a pipeline iteration has run in the same session (it uses global objects such as `myspecies`, `best_model_prediction`, `uncertainty_p`).

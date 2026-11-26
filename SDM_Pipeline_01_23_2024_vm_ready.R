@@ -45,6 +45,35 @@ for (d in output_subdirs) {
 issues_file <- file.path(output_dir, "Model_issues", "Reported_model_issues.csv")
 temp_dir <- file.path(output_dir, "temp_HMs_to_REMOVE")
 
+# Background sampling method (env var SDM_BG_METHOD), used for the main model and the uncertainty refits:
+#   "bbox" (default, 2024 behaviour): uniform over the density raster's bounding box; points
+#          outside the study area have NA predictors and ENMeval drops them
+#   "study_area": uniform over cells where all predictors are non-NA, so the full count is used
+bg_method <- Sys.getenv("SDM_BG_METHOD", "bbox")
+if (!bg_method %in% c("bbox", "study_area")) {
+  stop("SDM_BG_METHOD must be 'bbox' or 'study_area', not '", bg_method, "'")
+}
+
+# Cells where every predictor layer has a value (only needed for "study_area")
+valid_predictor_cells <- function(predictors) {
+  ok <- !is.na(values(predictors[[1]]))
+  for (k in seq_len(nlayers(predictors))[-1]) ok <- ok & !is.na(values(predictors[[k]]))
+  which(ok)
+}
+
+# Returns a matrix of background coordinates (x, y)
+sample_background <- function(n, density, predictors, method, valid_cells = NULL) {
+  if (method == "bbox") {
+    # Unchanged 2024 expression, so outputs with the default are identical
+    return(xyFromCell(!is.na(density),
+                      sample(ncell(!is.na(density)),
+                             n,
+                             prob =  values(!is.na(density)))))
+  }
+  cells <- valid_cells[sample.int(length(valid_cells), min(n, length(valid_cells)))]
+  xyFromCell(predictors, cells)
+}
+
 # 1.3. Setting temp directory
 rasterOptions(tmpdir = temp_dir)
 
@@ -673,11 +702,10 @@ for (i in species_to_run){
   bg_points <- dismo::randomPoints(obs_density_a_wgs84, n = background_points) %>% as.data.frame()
   colnames(bg_points) <- colnames(occs)
   
-  # 7.3. background using bias
-  bg_bias <- xyFromCell(!is.na(obs_density_a_wgs84),
-                        sample(ncell(!is.na(obs_density_a_wgs84)),
-                               nrow(bg_points),
-                               prob =  values(!is.na(obs_density_a_wgs84))))
+  # 7.3. background (method set by SDM_BG_METHOD)
+  bg_valid_cells <- if (bg_method == "study_area") valid_predictor_cells(noncollinear_predictors) else NULL
+  bg_bias <- sample_background(nrow(bg_points), obs_density_a_wgs84, noncollinear_predictors,
+                               bg_method, bg_valid_cells)
   colnames(bg_bias) <- colnames(occs_df)
   gc()
   
@@ -779,11 +807,9 @@ for (i in species_to_run){
     bg_points <- dismo::randomPoints(obs_density_a_wgs84, n = background_points) %>% as.data.frame()
     colnames(bg_points) <- colnames(obs_thin)
     
-    # 10.2.background using bias
-    bg_bias <- xyFromCell(!is.na(obs_density_a_wgs84),
-                          sample(ncell(!is.na(obs_density_a_wgs84)),
-                                 nrow(bg_points),
-                                 prob =  values(!is.na(obs_density_a_wgs84))))
+    # 10.2. background (same method as the main model)
+    bg_bias <- sample_background(nrow(bg_points), obs_density_a_wgs84, noncollinear_predictors,
+                                 bg_method, bg_valid_cells)
     colnames(bg_bias) <- colnames(occs_df)
     
     model_10[[i]] <- ENMevaluate(occs = occs_df,
