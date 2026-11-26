@@ -54,6 +54,14 @@ if (!bg_method %in% c("bbox", "study_area")) {
   stop("SDM_BG_METHOD must be 'bbox' or 'study_area', not '", bg_method, "'")
 }
 
+# Background point count (env var SDM_BG_COUNT): "rule" (default, section 5 proportions) or a
+# positive whole number used instead of the rule. With "study_area" a count larger than the
+# number of valid cells is capped at the valid cells.
+bg_count_setting <- Sys.getenv("SDM_BG_COUNT", "rule")
+if (bg_count_setting != "rule" && !grepl("^[1-9][0-9]*$", bg_count_setting)) {
+  stop("SDM_BG_COUNT must be 'rule' or a positive whole number, not '", bg_count_setting, "'")
+}
+
 # Cells where every predictor layer has a value (only needed for "study_area")
 valid_predictor_cells <- function(predictors) {
   ok <- !is.na(values(predictors[[1]]))
@@ -639,6 +647,10 @@ for (i in species_to_run){
       background_points <- c(
         round(study_area_size*too_big_area, 0)
     )}
+
+  # 5.3. Optional fixed count instead of the rule (SDM_BG_COUNT)
+  if (bg_count_setting != "rule") background_points <- as.numeric(bg_count_setting)
+
   # 6. Creating sampling bias layer-----------
   
   # Creating a sampling bias layer to select background point from these areas
