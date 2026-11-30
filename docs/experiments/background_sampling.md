@@ -68,9 +68,36 @@ Side-by-side continuous maps (same 0–1 scale, no occurrence points):
 - Runtimes are single runs on a laptop.
 - **"Same seed" was not strictly the same random draws** (found later, 2026-11-26). These runs used one `set.seed(2026)` per species. raster's temp-file names use `sample()`, and the collinearity step picks variables at random, so A and B may also have differed in their predictor sets and CV folds, not only in background sampling. The pipeline now re-seeds before each random step (`SDM_SEED`). The A vs B differences above should be read with that in mind; the background count experiment uses the new seeding.
 
+## Rerun with per-step seeding (2026-11-27 to 29)
+
+The same 2 species were rerun with seeds 2026 and 3026, using per-step seeding (`SDM_SEED`), float64 temp files and rm grid `c(0.5, 1, 2)`. Within a species and seed, A and B now share the same thinned points, predictor set and CV folds, so only the background sampling differs. The runner copy is like the one above. Outputs are in `C:/HSM_dev_outputs/bg_ab2/runs/` with metrics in `C:/HSM_dev_outputs/bg_ab2/summary.csv` (not committed). *Mus musculus* B with seed 3026 was rerun once after a failed attempt; there are no memory errors in the final logs.
+
+| | Seed | Background used (main) | Model | AUC | OR10 | Threshold | Presence cells | Mean uncert. | r A vs B | r between seeds (same method) | Runtime (min) | Peak mem. (GB) |
+|---|---|---:|---|---|---|---|---:|---|---|---|---|---|
+| *Lepus europaeus* A | 2026 | 17,614 | Q rm2 | 0.859 | 0.239 | 0.359 | 25,217 | 7.2 | 0.999 | 0.985 | 35 | 3.0 |
+| *Lepus europaeus* B | 2026 | 49,141 | Q rm2 | 0.860 | 0.214 | 0.354 | 24,961 | 4.5 | | 0.974 | 67 | 3.6 |
+| *Lepus europaeus* A | 3026 | 17,361 | Q rm1 | 0.816 | 0.221 | 0.262 | 26,805 | 7.4 | 0.996 | 0.985 | 31 | 2.9 |
+| *Lepus europaeus* B | 3026 | 49,141 | Q rm0.5 | 0.810 | 0.246 | 0.206 | 28,647 | 4.1 | | 0.974 | 67 | 3.6 |
+| *Mus musculus* A | 2026 | 4,602 | H rm1 | 0.898 | 0.186 | 0.230 | 716,087 | 12.4 | 0.942 | 0.668 | 435 | 48.1 |
+| *Mus musculus* B | 2026 | 11,584 | H rm2 | 0.884 | 0.175 | 0.243 | 1,080,702 | 10.0 | | 0.759 | 420 | 48.6 |
+| *Mus musculus* A | 3026 | 4,577 | Q rm2 | 0.814 | 0.146 | 0.175 | 2,508,703 | 13.4 | 0.994 | 0.668 | 391 | 47.8 |
+| *Mus musculus* B | 3026 | 11,584 | Q rm2 | 0.814 | 0.135 | 0.172 | 2,421,870 | 10.6 | | 0.759 | 182 | 50.3 |
+
+Under A, the refits also used ~36–40% of the intended count (*Lepus europaeus* 17,351–17,721; *Mus musculus* 4,453–4,576). ENMeval used 88 of the 200 thinned *Mus musculus* points (the rest had NA predictors), under both A and B.
+
+### Findings from the rerun
+
+1. **The seed matters more than A vs B.** The A vs B map correlation is 0.94–0.999. Between seeds with the same method, it is 0.97–0.99 for *Lepus europaeus* and only **0.67–0.76** for *Mus musculus*. *Mus musculus* selects H with seed 2026 and Q with seed 3026, and its predicted area changes 2–3× between seeds.
+2. **B mostly acts like A with ~2.5–2.8× more background points.** It always used the full intended count, and mean uncertainty was 19–44% lower in all 4 pairs. The background count experiment (background_count.md) shows the same effect from count alone.
+3. **The OR10 label change in the first run did not repeat.** All 4 *Lepus europaeus* runs have OR10 between 0.21 and 0.25. A and B change OR10 by up to ±0.03 in either direction, which is about the same as the seed-to-seed change.
+4. **Model selection changed between A and B in 2 of 4 pairs**, both near-tied rm choices: *Lepus europaeus* seed 3026 (rm1 → rm0.5) and *Mus musculus* seed 2026 (rm1 → rm2). The *Mus musculus* rm change raised the presence area by 51%. In the other 2 pairs, the model was the same and the maps correlated 0.994–0.999.
+5. **Runtime**: B more than doubled ENMevaluate time for *Lepus europaeus* (small study area, 2.8× the points). For *Mus musculus*, runtime was the same or lower (predictor preparation and prediction dominate). Peak memory is driven by the study area (~3.5 GB vs ~50 GB), not by the method.
+
 ## Decision needed
 
 This doc doesn't change the default (`bbox`). Options:
-1. Keep A (bbox), as in 2024.
-2. Switch the default to B (study_area): full intended counts, lower uncertainty, similar maps. Results and quality labels would change for some species, and runtime goes up for small study areas.
+1. Keep A (bbox), as in 2024. The count that models get is ~40% of the section 5 rule, varying by study-area shape.
+2. Switch the default to B (study_area): the count setting means what it says, uncertainty is lower, and maps are very similar to A (differences smaller than seed-to-seed). Results and quality labels would change for some species, and runtime goes up for small study areas.
 3. Run B on more species and seeds first, possibly together with the KDE-weighting question.
+
+The rerun supports option 2. Choose it together with the background count (background_count.md), because under A any count setting is cut unpredictably.
