@@ -111,6 +111,8 @@ Paths and setup:
 - [x] Species table moved from `C:/Results_RDS/` to `Data/species_list/updated_species_list_taxonomy.csv` (the base `updated_species_list.csv` has no `TAX_GROUP`)
 - [x] Setup block: `Results/Variable Importance` is created before `Results/` exists; the `Model_issues` branch creates `Model_stats`; `RDS/Occs/` and `RDS/Model Predictions/` are never created (now one `dir.create(recursive = TRUE)` loop under `output_dir`)
 - [ ] Runtime package installs → renv/Docker. Unused packages removed in step 0 (WorldClimTiles, devtools, usethis, rgbif, geodata, ecospat, spatialEco, rasterVis); function resolution checked to be unchanged.
+- [ ] Occurrence files don't match the species table: 2,015 of 4,889 table names have no file in `Data/2026_01_21_CA_GBIF_List/` (509 are ssp./var. names), while 653 files have names not in the table. Only 2,241 species currently reach modelling. Name matching to check before the full run.
+- [ ] Some `Sci.Name` values are latin1 with a non-breaking space (e.g. the *Anser* geese), so their occurrence files are not found.
 - [ ] GBIF download key hardcoded in `gbif_backbone_species_pull.R`. Move to config; record the DOI in CHANGELOG.md.
 
 Bugs:

@@ -102,6 +102,43 @@ Options for the rule:
 
 My recommendation is option 1. If uncertainty maps will be compared or combined across species, I'd choose option 2.
 
+## Effect on the full species list (2026-11-30)
+
+To see how many species each rule affects, every species in the table was taken through sections 2–3 and 5.1:
+- cleaning with `clean_gbif_data()`, plus the birds month filter
+- thinning with seeded spThin for ≤ 5,000 cleaned points; above that, counting occupied 1 km cells, which only affects the point band
+- the ECCC range map or a 100 km-buffered MCP
+- the VRM non-NA cells inside that area
+
+No models were fitted. The scan wrote counts only, to `C:/HSM_dev_outputs/bg_cost/` (not committed).
+
+- **Only 2,241 of the 4,889 table species can be modelled.** 2,015 have no occurrence file (see the occurrence-file known issue in CLAUDE.md), 414 have < 5 records, 90 have < 5 after cleaning and 129 have < 5 after thinning.
+
+| Size class | Species | ≤ 25 points | 26–80 | > 80 | Median: 2024 rule | Floor + cap | > 2M → 50k |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| < 100k | 171 | 136 | 24 | 11 | 18,549 | 20,000 | 20,000 |
+| 100k–1M | 636 | 320 | 165 | 151 | 80,525 | 50,000 | 50,000 |
+| 1M–2M | 302 | 66 | 74 | 162 | 73,850 | 50,000 | 50,000 |
+| > 2M | **1,132** | 142 | 204 | 786 | 7,309 | 20,000 | 50,000 |
+
+- **Half the modellable species are in the > 2M class.** Their median study area is 7.3M cells (range 2.0–39.8M); birds and other wide-ranging species have MCPs that reach tens of millions of cells. *Mustela nivalis* (3.0M) is at the small end of this class.
+- **The 50,000 cap lowers the count for 762 species** in the 100k–2M classes, where the 2024 rule asks for a median of 74k–81k points.
+
+**Extra MaxEnt time (estimate).** The extra hours are fits × (minutes per fit per 1,000 points) × the change in points, summed over species:
+- **Fits per species**: the number of feature class / rm settings × (folds + 1), plus 15 fits for the uncertainty refits.
+- **Minutes per fit per 1,000 points**, taken from the count experiment: 0.0040 for < 100k, 0.0063 for 100k–1M and 0.0081 for 1M–2M. For > 2M, the low estimate uses 0.0081 and the high estimate uses 0.030 (*Mustela nivalis*).
+
+| Comparison | Low | High |
+|---|---:|---:|
+| Floor + cap vs 2024 rule | −306 h | +229 h |
+| > 2M → 50k vs 2024 rule | +214 h | +2,157 h |
+| > 2M → 50k vs floor + cap | +520 h | +1,928 h |
+
+All the difference between the two proposed rules falls in the > 2M class, and ~60% of it in the 786 species with > 80 points. This is a rough estimate:
+- The per-fit times are laptop minutes from 4 species with simpler feature classes (no P or T).
+- No species above 3M cells was timed.
+- Some species without an occurrence file will be added once the file names are matched, so the totals will grow.
+
 ## Caveats
 
 - 4 species and 2 seeds. Each size class has one species, so a class result is one species' result.
