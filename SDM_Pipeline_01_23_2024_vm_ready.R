@@ -885,7 +885,10 @@ for (i in species_to_run){
   # 90% of records 
   
   write_rds(occs, file.path(output_dir, "RDS", "Occs", myspecies))
-  write_rds(best_model_prediction, file.path(output_dir, "RDS", "Model Predictions", myspecies))
+  # readAll: if raster holds the layer in a temp file, the RDS would store only a pointer to it,
+  # and the temp folder is emptied after each species
+  write_rds(if (fromDisk(best_model_prediction)) readAll(best_model_prediction) else best_model_prediction,
+            file.path(output_dir, "RDS", "Model Predictions", myspecies))
   
   pred_vals_presence <- raster::extract(best_model_prediction, occs)
   
