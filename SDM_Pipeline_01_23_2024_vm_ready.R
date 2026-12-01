@@ -46,10 +46,12 @@ issues_file <- file.path(output_dir, "Model_issues", "Reported_model_issues.csv"
 temp_dir <- file.path(output_dir, "temp_HMs_to_REMOVE")
 
 # Background sampling method (env var SDM_BG_METHOD), used for the main model and the uncertainty refits:
-#   "bbox" (default, 2024 behaviour): uniform over the density raster's bounding box; points
-#          outside the study area have NA predictors and ENMeval drops them
-#   "study_area": uniform over cells where all predictors are non-NA, so the full count is used
-bg_method <- Sys.getenv("SDM_BG_METHOD", "bbox")
+#   "study_area" (default since 2026-12): uniform over cells where all predictors are non-NA,
+#          so the full count is used
+#   "bbox" (2024 behaviour): uniform over the density raster's bounding box; points outside the
+#          study area have NA predictors and ENMeval drops them (~60% of them in tests)
+# See docs/experiments/background_sampling.md
+bg_method <- Sys.getenv("SDM_BG_METHOD", "study_area")
 if (!bg_method %in% c("bbox", "study_area")) {
   stop("SDM_BG_METHOD must be 'bbox' or 'study_area', not '", bg_method, "'")
 }
@@ -64,10 +66,12 @@ if (!grepl("^[0-9]+$", run_seed)) stop("SDM_SEED must be a whole number, not '",
 run_seed <- as.integer(run_seed)
 seed_step <- function(step) set.seed(run_seed + step)
 
-# Background point count (env var SDM_BG_COUNT): "rule" (default, section 5 proportions) or a
-# positive whole number used instead of the rule. With "study_area" a count larger than the
-# number of valid cells is capped at the valid cells.
-bg_count_setting <- Sys.getenv("SDM_BG_COUNT", "rule")
+# Background point count (env var SDM_BG_COUNT): a positive whole number (default 25000 since
+# 2026-12) or "rule" (2024 behaviour: section 5 proportions of study-area cells). With
+# "study_area" a count larger than the number of valid cells is capped at the valid cells.
+# A fixed count: map stability depended on the number of points, not on study-area size, and it
+# keeps uncertainty layers comparable across species. See docs/experiments/background_count.md
+bg_count_setting <- Sys.getenv("SDM_BG_COUNT", "25000")
 if (bg_count_setting != "rule" && !grepl("^[1-9][0-9]*$", bg_count_setting)) {
   stop("SDM_BG_COUNT must be 'rule' or a positive whole number, not '", bg_count_setting, "'")
 }
@@ -665,7 +669,7 @@ for (i in species_to_run){
         round(study_area_size*too_big_area, 0)
     )}
 
-  # 5.3. Optional fixed count instead of the rule (SDM_BG_COUNT)
+  # 5.3. Fixed count (SDM_BG_COUNT, default 25000) replaces the 5.2 rule unless set to "rule"
   if (bg_count_setting != "rule") background_points <- as.numeric(bg_count_setting)
 
   # 6. Creating sampling bias layer-----------

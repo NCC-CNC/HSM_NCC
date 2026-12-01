@@ -200,6 +200,8 @@ Applied to the 1,132 species over 2M cells, that is about **+400 h (≤ 25 point
 
 ## Decision needed
 
+**Decided 2026-12-01: a fixed 25,000 points (all valid cells if fewer), with `study_area` sampling.** It is now the pipeline default; see docs/CHANGELOG.md. The options below are kept for the record.
+
 - Background count: options 1–3 above, or another rule.
 - This depends on the **Background sampling** decision (bbox vs study_area). With bbox, any count setting is cut to ~40% unpredictably.
 - Seed sensitivity (finding 3) is a separate question: one fixed seed per species vs averaging several. Nothing in this test depends on it.

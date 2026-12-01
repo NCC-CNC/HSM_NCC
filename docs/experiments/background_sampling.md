@@ -95,7 +95,9 @@ Under A, the refits also used ~36–40% of the intended count (*Lepus europaeus*
 
 ## Decision needed
 
-This doc doesn't change the default (`bbox`). Options:
+**Decided 2026-12-01: option 2, `study_area`, with a fixed 25,000 points.** It is now the pipeline default; see docs/CHANGELOG.md. The options below are kept for the record.
+
+Options considered:
 1. Keep A (bbox), as in 2024. The count that models get is ~40% of the section 5 rule, varying by study-area shape.
 2. Switch the default to B (study_area): the count setting means what it says, uncertainty is lower, and maps are very similar to A (differences smaller than seed-to-seed). Results and quality labels would change for some species, and runtime goes up for small study areas.
 3. Run B on more species and seeds first, possibly together with the KDE-weighting question.
