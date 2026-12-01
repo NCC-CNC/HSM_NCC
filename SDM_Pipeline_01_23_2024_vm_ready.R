@@ -141,7 +141,7 @@ for (i in species_to_run){
 
   myspecies <- i
   species_rangemap <- read.csv("./Data/species_list/updated_species_list_taxonomy.csv")
-  myspecies_rangemap <- species_rangemap[species_rangemap$Sci.Name == myspecies, ]
+  myspecies_rangemap <- species_rangemap[species_rangemap$Sci_Name == myspecies, ]
   
   sp <- export_gbif_data(myspecies)
   

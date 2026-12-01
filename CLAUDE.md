@@ -112,7 +112,8 @@ Paths and setup:
 - [x] Setup block: `Results/Variable Importance` is created before `Results/` exists; the `Model_issues` branch creates `Model_stats`; `RDS/Occs/` and `RDS/Model Predictions/` are never created (now one `dir.create(recursive = TRUE)` loop under `output_dir`)
 - [ ] Runtime package installs → renv/Docker. Unused packages removed in step 0 (WorldClimTiles, devtools, usethis, rgbif, geodata, ecospat, spatialEco, rasterVis); function resolution checked to be unchanged.
 - [ ] Occurrence files don't match the species table: 2,015 of 4,889 table names have no file in `Data/2026_01_21_CA_GBIF_List/` (509 are ssp./var. names), while 653 files have names not in the table. Only 2,241 species currently reach modelling. Name matching to check before the full run.
-- [ ] Some `Sci.Name` values are latin1 with a non-breaking space (e.g. the *Anser* geese), so their occurrence files are not found.
+- [ ] Some `Sci_Name` values (3) are latin1 with a non-breaking space (e.g. the *Anser* geese), so their occurrence files are not found.
+- [ ] 523 species have `TAX_GROUP` = NA, so `if (myspecies_rangemap$TAX_GROUP == "Birds")` (section 2.3) stops with an error instead of skipping the birds filter. If any of them are birds, they would miss the months 4–8 filter.
 - [ ] GBIF download key hardcoded in `gbif_backbone_species_pull.R`. Move to config; record the DOI in CHANGELOG.md.
 
 Bugs:
@@ -159,7 +160,7 @@ Robustness:
 ## Filesystem layout (outside the repo)
 
 Inputs (under `C:/HSM_NCC`, the working directory):
-- Species table: `Data/species_list/updated_species_list_taxonomy.csv` (columns used: `Sci.Name`, `TAX_GROUP`, `Range`; `Source`/`Threat` flag at-risk species)
+- Species table: `Data/species_list/updated_species_list_taxonomy.csv` (columns used: `Sci_Name`, `TAX_GROUP`, `Range`; `Source`/`Threat`/`COSEWIC_ID` flag at-risk species; `MAJOR_HABITAT` added 2026-11-30, not used by the pipeline)
 - Occurrences: `Data/2026_01_21_CA_GBIF_List/<Species name>.csv`
 - ECCC range maps: `Data/ECCC_Polygons/<Species name>.shp` (used when `Range == "Yes"`)
 - Topography (EarthEnv): `Data/Topographic_Index/{vrm,roughness,slope,eastness,northness}_1KMmn_GMTEDmd.tif`
