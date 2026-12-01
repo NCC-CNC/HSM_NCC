@@ -139,6 +139,57 @@ All the difference between the two proposed rules falls in the > 2M class, and ~
 - No species above 3M cells was timed.
 - Some species without an occurrence file will be added once the file names are matched, so the totals will grow.
 
+## Follow-up: 20,000 vs 50,000 points for study areas > 2M cells (2026-11-30 to 12-01)
+
+**Question.** Should the > 2M class get 50,000 points, so the count no longer drops at 2M cells, or 20,000 (the floor in option 1)?
+
+**Setup.** Same as above: `study_area`, seeds 2026 and 3026, and per-step seeding. The runner is the A/B harness from the current pipeline. Two non-sensitive species with MCP study areas were used. *Mus musculus* (11.6M cells) was dropped at your request. Outputs are in `C:/HSM_dev_outputs/bg_large/` (not committed).
+
+| | *Salix pellita* (dicot) | *Vireo philadelphicus* (bird) |
+|---|---|---|
+| Study area | 3,049,456 cells | 6,327,001 cells |
+| Thinned points | 47 | 239 |
+| Points used by ENMeval | 39 | **155** |
+| Partitions / features | random 5-fold; L, Q, H, LQ, QH | random 5-fold; Q, H, LQ, LQP, QPT |
+| 2024 rule count | 3,049 | 6,327 |
+
+*Salix pellita* lost 8 points in the section 6 NA-removal step, which runs at ≤ 50 points. *Vireo philadelphicus* lost 84 points silently inside ENMeval (the dropped-occurrences open question).
+
+Each cell shows seed 2026 / seed 3026.
+
+| | *Salix pellita* 20k | *Salix pellita* 50k | *Vireo philadelphicus* 20k | *Vireo philadelphicus* 50k |
+|---|---|---|---|---|
+| Model | L rm1 / Q rm1 | L rm2 / Q rm0.5 | Q rm2 / LQ rm2 | Q rm2 / LQ rm2 |
+| AUC | 0.762 / 0.775 | 0.763 / 0.776 | 0.844 / 0.859 | 0.844 / 0.857 |
+| OR10 | 0.182 / 0.179 | 0.207 / 0.182 | 0.097 / 0.097 | 0.097 / 0.103 |
+| Threshold | 0.248 / 0.369 | 0.277 / 0.340 | 0.169 / 0.164 | 0.168 / 0.169 |
+| Presence cells | 517,581 / 544,346 | 622,757 / 523,087 | 1,150,914 / 1,046,885 | 1,132,679 / 1,005,619 |
+| Mean uncertainty (%) | 4.9 / 6.3 | 4.4 / 4.2 | 4.8 / 5.9 | 3.6 / 3.8 |
+| Runtime (min) | 94 / 96 | 135 / 177 | 211 / 215 | 354 / 358 |
+| Peak memory (GB) | 16 / 16 | 15 / 17 | 32 / 34 | 33 / 25 |
+
+Map comparisons (continuous r; share of cells with the same binary class):
+
+| | 20k vs 50k, seed 2026 | 20k vs 50k, seed 3026 | Seed 2026 vs 3026 at 20k | Seed 2026 vs 3026 at 50k |
+|---|---|---|---|---|
+| *Salix pellita* | 0.978; 90.7% | 0.994; 96.5% | 0.881; 84.8% | 0.909; 86.9% |
+| *Vireo philadelphicus* | 0.999; 99.0% | 0.998; 98.0% | 0.950; 90.9% | 0.951; 91.0% |
+
+**Findings**
+1. **Going from 20k to 50k changes the maps much less than changing the seed.** Within a seed, the 20k and 50k maps correlate 0.978–0.999. Between seeds at the same count, they correlate 0.88–0.95. 50k does not make the seeds agree more.
+2. ***Vireo philadelphicus* is the same model at 20k and 50k** with both seeds, with ≥ 98% binary agreement. *Salix pellita* changed rm with both seeds, but kept the same feature class. Its largest change (seed 2026, rm1 → rm2) moved the presence area by +20%.
+3. **Uncertainty is 10–35% lower at 50k**, the same pattern as in the main test.
+4. **50k takes 1.4–1.8× as long as 20k**: +40–80 min for *Salix pellita* and +2.4 h for *Vireo philadelphicus* (from about 3.5 h to 6 h). Memory is the same at both counts.
+
+**Revised cost of 50k vs 20k for the > 2M class.** This uses the measured minutes per fit per 1,000 extra points:
+- *Mustela nivalis* (≤ 25 points): 0.030
+- *Salix pellita* (26–80 points): 0.019
+- *Vireo philadelphicus* (> 80 points): 0.045
+
+Applied to the 1,132 species over 2M cells, that is about **+400 h (≤ 25 points) + 200 h (26–80) + 1,800 h (> 80) ≈ 2,400 VM-hours**. This is above the earlier high estimate, mainly because *Vireo philadelphicus* uses the more complex P/T feature classes. Species over ~10M cells (about 30% of the class) were not timed.
+
+**Conclusion.** For study areas over 2M cells, 50k buys lower uncertainty and a consistent rule. It does not give more stable maps: the seed is the larger source of variation. The cost is about 2,400 extra VM-hours.
+
 ## Caveats
 
 - 4 species and 2 seeds. Each size class has one species, so a class result is one species' result.
