@@ -45,20 +45,11 @@ for (d in output_subdirs) {
 issues_file <- file.path(output_dir, "Model_issues", "Reported_model_issues.csv")
 temp_dir <- file.path(output_dir, "temp_HMs_to_REMOVE")
 
-# Background sampling method (env var SDM_BG_METHOD), used for the main model and the uncertainty refits:
-#   "study_area" (default since 2026-12): uniform over cells where all predictors are non-NA,
-#          so the full count is used
-#   "bbox" (2024 behaviour): uniform over the density raster's bounding box; points outside the
-#          study area have NA predictors and ENMeval drops them (~60% of them in tests)
-# See docs/experiments/background_sampling.md
-bg_method <- Sys.getenv("SDM_BG_METHOD", "study_area")
-if (!bg_method %in% c("bbox", "study_area")) {
-  stop("SDM_BG_METHOD must be 'bbox' or 'study_area', not '", bg_method, "'")
-}
-
 # Random seed (env var SDM_SEED, default 2026). The seed is set again right before each random
-# step (thinning, background points, k-fold partitions, uncertainty refits). Step offsets: 1-4
-# main model (5 was the collinear variable choice, now rule-based), 10*i + 1..3 refit i. One set.seed() per
+# step (thinning, background points, k-fold partitions, uncertainty refits). Step offsets in use:
+# 1 thinning, 3 background, 4 folds; 10*i + 2 background and 10*i + 3 folds for refit i. Retired
+# (kept unused so the other draws don't change): 2 and 10*i + 1 (2024 randomPoints call), 5 (random
+# collinear pick). One set.seed() per
 # species is not enough: raster names its temp files with sample(), so whenever it writes to disk
 # (which depends on free RAM) it uses up random numbers and shifts every later draw.
 run_seed <- Sys.getenv("SDM_SEED", "2026")
@@ -66,8 +57,11 @@ if (!grepl("^[0-9]+$", run_seed)) stop("SDM_SEED must be a whole number, not '",
 run_seed <- as.integer(run_seed)
 seed_step <- function(step) set.seed(run_seed + step)
 
-# Background point count (env var SDM_BG_COUNT): a positive whole number, default 25000. With
-# "study_area" a count larger than the number of valid cells is capped at the valid cells.
+# Background points are sampled uniformly from study-area cells where every predictor has a value,
+# for the main model and the uncertainty refits (the 2024 run sampled over the bounding box; see
+# docs/experiments/background_sampling.md).
+# Background point count (env var SDM_BG_COUNT): a positive whole number, default 25000, capped at
+# the number of valid cells.
 # A fixed count: map stability depended on the number of points, not on study-area size, and it
 # keeps uncertainty layers comparable across species. See docs/experiments/background_count.md
 bg_count_setting <- Sys.getenv("SDM_BG_COUNT", "25000")
@@ -76,24 +70,16 @@ if (!grepl("^[1-9][0-9]*$", bg_count_setting)) {
 }
 bg_count <- as.numeric(bg_count_setting)
 
-# Cells where every predictor layer has a value (only needed for "study_area")
+# Cells where every predictor layer has a value
 valid_predictor_cells <- function(predictors) {
   ok <- !is.na(values(predictors[[1]]))
   for (k in seq_len(nlayers(predictors))[-1]) ok <- ok & !is.na(values(predictors[[k]]))
   which(ok)
 }
 
-# Returns a matrix of background coordinates (x, y). Raster operations run before seed_step(step)
-# so that temp files written by raster can't shift the draw.
-sample_background <- function(n, density, predictors, method, valid_cells = NULL, step) {
-  if (method == "bbox") {
-    # Same sample() call as the 2024 expression: uniform over non-NA density cells
-    not_na <- !is.na(density)
-    n_cells <- ncell(not_na)
-    weights <- values(not_na)
-    seed_step(step)
-    return(xyFromCell(not_na, sample(n_cells, n, prob = weights)))
-  }
+# Returns a matrix of background coordinates (x, y): n cells drawn without replacement from
+# valid_cells (all of them if there are fewer). Seeded right before the draw.
+sample_background <- function(n, predictors, valid_cells, step) {
   seed_step(step)
   cells <- valid_cells[sample.int(length(valid_cells), min(n, length(valid_cells)))]
   xyFromCell(predictors, cells)
@@ -703,16 +689,9 @@ for (i in species_to_run){
   occs_df <-  data.frame(st_coordinates(occs))%>%
     dplyr::rename(Longitude = X,  Latitude =  Y)
   
-  # 7.2. creating pseudo-absences
-
-  seed_step(2)
-  bg_points <- dismo::randomPoints(obs_density_a_wgs84, n = background_points) %>% as.data.frame()
-  colnames(bg_points) <- colnames(occs)
-  
-  # 7.3. background (method set by SDM_BG_METHOD)
-  bg_valid_cells <- if (bg_method == "study_area") valid_predictor_cells(noncollinear_predictors) else NULL
-  bg_bias <- sample_background(nrow(bg_points), obs_density_a_wgs84, noncollinear_predictors,
-                               bg_method, bg_valid_cells, step = 3)
+  # 7.2. background: uniform over study-area cells with all predictors non-NA
+  bg_valid_cells <- valid_predictor_cells(noncollinear_predictors)
+  bg_bias <- sample_background(background_points, noncollinear_predictors, bg_valid_cells, step = 3)
   colnames(bg_bias) <- colnames(occs_df)
   gc()
   
@@ -813,13 +792,8 @@ for (i in species_to_run){
   for(i in 1:3){
     cat(paste0("Testing background points_model_", i), '\n')
     
-    seed_step(10 * i + 1)
-    bg_points <- dismo::randomPoints(obs_density_a_wgs84, n = background_points) %>% as.data.frame()
-    colnames(bg_points) <- colnames(obs_thin)
-
-    # 10.2. background (same method as the main model)
-    bg_bias <- sample_background(nrow(bg_points), obs_density_a_wgs84, noncollinear_predictors,
-                                 bg_method, bg_valid_cells, step = 10 * i + 2)
+    # 10.2. background (same sampling as the main model, new draw per refit)
+    bg_bias <- sample_background(background_points, noncollinear_predictors, bg_valid_cells, step = 10 * i + 2)
     colnames(bg_bias) <- colnames(occs_df)
     
     seed_step(10 * i + 3)
