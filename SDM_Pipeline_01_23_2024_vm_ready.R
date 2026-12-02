@@ -66,15 +66,15 @@ if (!grepl("^[0-9]+$", run_seed)) stop("SDM_SEED must be a whole number, not '",
 run_seed <- as.integer(run_seed)
 seed_step <- function(step) set.seed(run_seed + step)
 
-# Background point count (env var SDM_BG_COUNT): a positive whole number (default 25000 since
-# 2026-12) or "rule" (2024 behaviour: section 5 proportions of study-area cells). With
+# Background point count (env var SDM_BG_COUNT): a positive whole number, default 25000. With
 # "study_area" a count larger than the number of valid cells is capped at the valid cells.
 # A fixed count: map stability depended on the number of points, not on study-area size, and it
 # keeps uncertainty layers comparable across species. See docs/experiments/background_count.md
 bg_count_setting <- Sys.getenv("SDM_BG_COUNT", "25000")
-if (bg_count_setting != "rule" && !grepl("^[1-9][0-9]*$", bg_count_setting)) {
-  stop("SDM_BG_COUNT must be 'rule' or a positive whole number, not '", bg_count_setting, "'")
+if (!grepl("^[1-9][0-9]*$", bg_count_setting)) {
+  stop("SDM_BG_COUNT must be a positive whole number, not '", bg_count_setting, "'")
 }
+bg_count <- as.numeric(bg_count_setting)
 
 # Cells where every predictor layer has a value (only needed for "study_area")
 valid_predictor_cells <- function(predictors) {
@@ -641,55 +641,9 @@ for (i in species_to_run){
   rm(predictors, box_extent_analysis, box_extent_analysis_bf_aeac)
   
   # 5. Creating background points ----------
-  # Identify number of background points (bg) for HSMs within the geographic range (EBARs), testing three bg.
-  
-  # 5.1. Calculating number of grid cells in predictor variable
-  pixel_1000Km2 <- (1000*1000)/1000000
-  study_area_size <- cellStats((((noncollinear_predictors[[1]]*0)+1)*pixel_1000Km2), 'sum', na.rm=T)
-  study_area_size
-  gc()
-  
-  # 5.2. Selecting bg (two options: in case small geographic ranges)
-  
-  small_study_area <- 0.40 # take 40% if area of study contains less than 100,000 grid cells
-  
-  huge_study_area <- 0.20 # take 20% if area of study contains  100,000 - 1,000,000 grid cells
-  
-  very_huge_study_area <- 0.05 # take 5% if area of study contains more than 1,000,000 grid cells
-  
-  extremely_huge_study_area <- 0.001 #take 1% if area of study contains more than 2,000,000 grid cells 
-  
-  too_big_area <- 0.00025
-  
-  study_area_size
-  
-  if(study_area_size < 100000){
-    
-    background_points <- c(
-      round(study_area_size*small_study_area, 0)
-    )
-  }else if(study_area_size >= 100000 & study_area_size < 1000000){
-    
-    background_points <- c(
-      round(study_area_size*huge_study_area, 0)
-    )
-  }else if(study_area_size >= 1000000 & study_area_size < 2000000){
-    
-    background_points <- c(
-      round(study_area_size*very_huge_study_area, 0)
-    )
-  }else if (study_area_size >= 2000000){
-    
-    background_points <- c(
-      round(study_area_size*extremely_huge_study_area, 0)
-    )} else if (study_area_size >= 3000000){
-      
-      background_points <- c(
-        round(study_area_size*too_big_area, 0)
-    )}
-
-  # 5.3. Fixed count (SDM_BG_COUNT, default 25000) replaces the 5.2 rule unless set to "rule"
-  if (bg_count_setting != "rule") background_points <- as.numeric(bg_count_setting)
+  # Fixed count (SDM_BG_COUNT, default 25000), capped at the valid cells in section 7. The 2024 run
+  # used a share of study-area cells instead (see docs/CHANGELOG.md).
+  background_points <- bg_count
 
   # 6. Creating sampling bias layer-----------
   
