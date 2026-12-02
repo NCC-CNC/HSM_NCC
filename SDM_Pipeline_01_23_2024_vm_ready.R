@@ -57,8 +57,8 @@ if (!bg_method %in% c("bbox", "study_area")) {
 }
 
 # Random seed (env var SDM_SEED, default 2026). The seed is set again right before each random
-# step (thinning, collinear variable choice, background points, k-fold partitions, uncertainty
-# refits). Step offsets: 1-5 main model, 10*i + 1..3 refit i. One set.seed() per
+# step (thinning, background points, k-fold partitions, uncertainty refits). Step offsets: 1-4
+# main model (5 was the collinear variable choice, now rule-based), 10*i + 1..3 refit i. One set.seed() per
 # species is not enough: raster names its temp files with sample(), so whenever it writes to disk
 # (which depends on free RAM) it uses up random numbers and shifts every later draw.
 run_seed <- Sys.getenv("SDM_SEED", "2026")
@@ -97,6 +97,27 @@ sample_background <- function(n, density, predictors, method, valid_cells = NULL
   seed_step(step)
   cells <- valid_cells[sample.int(length(valid_cells), min(n, length(valid_cells)))]
   xyFromCell(predictors, cells)
+}
+
+# Keeps one variable per group of correlated predictors. Groups are formed as in
+# virtualspecies::removeCollinearity(sample.points = FALSE): Pearson r over all cells with every
+# layer non-NA, complete-linkage clustering on 1 - |r|, cut at 1 - cutoff, so every pair within a
+# group has |r| >= cutoff. From each group it keeps the variable with the lowest mean |r| with the
+# variables outside the group (the one adding the most independent information); ties go to the
+# first layer in stack order. Replaces the random pick of removeCollinearity(select.variables = TRUE),
+# so the predictor set no longer depends on the seed. Returns layer names in stack order.
+select_noncollinear <- function(predictors, cutoff = 0.70) {
+  env <- values(predictors)
+  env <- env[stats::complete.cases(env), , drop = FALSE]
+  abs_r <- abs(stats::cor(env, method = "pearson"))
+  groups <- stats::cutree(stats::hclust(stats::as.dist(1 - abs_r), method = "complete"), h = 1 - cutoff)
+  keep <- vapply(split(names(groups), groups), function(members) {
+    if (length(members) == 1) return(members)
+    others <- setdiff(colnames(abs_r), members)
+    if (length(others) == 0) others <- colnames(abs_r)  # every layer in one group: compare within it
+    members[which.min(rowMeans(abs_r[members, others, drop = FALSE]))]  # which.min: first minimum
+  }, character(1))
+  names(predictors)[names(predictors) %in% keep]
 }
 
 # 1.3. Setting temp directory
@@ -607,11 +628,9 @@ for (i in species_to_run){
   
   # 4.7. Removing collinear variables
   
-  # Calculating collinearity
-  seed_step(5)  # select.variables = TRUE keeps one variable per correlated group, chosen with sample()
-  collinearity_test <- removeCollinearity(predictors,
-                                          multicollinearity.cutoff = 0.70, 
-                                          plot = F, select.variables = T, sample.points = FALSE)
+  # One variable per correlated group (|r| >= 0.70), chosen by a fixed rule (select_noncollinear);
+  # the 2024 run picked one at random with removeCollinearity(select.variables = TRUE)
+  collinearity_test <- select_noncollinear(predictors, cutoff = 0.70)
   gc()
   
   # Sub-setting variables
