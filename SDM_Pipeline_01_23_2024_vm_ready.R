@@ -631,12 +631,10 @@ for (i in species_to_run){
   # used a share of study-area cells instead (see docs/CHANGELOG.md).
   background_points <- bg_count
 
-  # 6. Creating sampling bias layer-----------
-  
-  # Creating a sampling bias layer to select background point from these areas
-  # UsIng MASS::kde2d
-  
-  #sub step - only for obs less than 25 
+  # 6. Removing occurrences with NA predictors -----------
+  # Runs only for <= 50 thinned points (open methods question). The 2024 script also built a KDE
+  # "bias layer" of the species' own points here, but never used it as sampling weights; removed
+  # 2026-12-02 (sampling bias is handled by thinning only; see docs/CHANGELOG.md).
   gc()
   
   
@@ -661,22 +659,6 @@ for (i in species_to_run){
     obs_thin <- z %>% 
       dplyr::select("Longitude", "Latitude")
   }
-  
-  points_thin_sf <- st_as_sf(data.frame(obs_thin), coords=c("Longitude","Latitude"), crs=wgs84)
-  
-  
-  obs_density <- MASS::kde2d(st_coordinates(st_as_sf(points_thin_sf))[,1],
-                             st_coordinates(st_as_sf(points_thin_sf))[,2],
-                             lims = c(range(noncollinear_predictors[[1]]@extent@xmin,
-                                            noncollinear_predictors[[1]]@extent@xmax),
-                                      range(noncollinear_predictors[[1]]@extent@ymin,
-                                            noncollinear_predictors[[1]]@extent@ymax))) %>%
-    
-    raster()
-  
-  obs_density_a_wgs84 <- projectRaster(obs_density, crs = wgs84, res = 0.008333333)%>%
-    resample(noncollinear_predictors[[1]])
-  
   
   gc()
   

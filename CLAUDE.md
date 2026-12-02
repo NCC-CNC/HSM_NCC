@@ -136,7 +136,7 @@ Robustness:
 ## Open methods questions (ask me; do not change without approval)
 
 - **Cross-validation folds:** the 2024 run used random 5-fold for >25 points (ENMeval 2.0.4 let `method` override the 10-fold user groups; see docs/CHANGELOG.md). Step 0 keeps 5-fold via `partitions = meth`. Decide whether to move to the 10 folds the README originally described.
-- **Background sampling weights:** the KDE bias layer (`obs_density_a_wgs84`) is computed but not used as sampling weights; background points are sampled uniformly. Not yet addressed. (Decided 2026-12-01: sample from the study area, not the bounding box, with a fixed 25,000 points; see docs/CHANGELOG.md.)
+- **Sampling bias correction (deferred):** decided 2026-12-02 to keep uniform background sampling (bias handled by thinning only) and remove the unused species-own KDE layer. Target-group background (effort layers from all GBIF records per `TAX_GROUP`, used as sampling weights) is a possible later methods test; ask before starting it. (Background method and count decided 2026-12-01; see docs/CHANGELOG.md.)
 - **Dropped occurrences:** the section 6 NA-removal step only runs for ≤50 thinned points. For larger species, occurrences with NA predictors are silently dropped by ENMeval (112 of 200 for Mus musculus), while feature classes and the reported point count still use the pre-drop number.
 - **NA-removal step** (section 6) runs only when there are ≤50 thinned points; the comment says 25.
 - **MCP buffer** is 100 km. Confirm this matches the README.
@@ -187,8 +187,8 @@ Setup (sections 0–1) runs once, then one large `for (i in species_to_run)` loo
 3. **Study area**: ECCC range map if `Range == "Yes"`, otherwise a 100% MCP buffered 100 km.
 4. **Predictors**: cropped, masked and resampled (nearest neighbour) to the VRM layer: topography (4.1), 19 BIOCLIM (4.2), fPAR bands 1–3 (4.3), lakes (4.4), 8 landcover classes for `land_year` (4.5). Stacked, dropping fPAR/landcover layers with max 0 (4.6). `select_noncollinear()` at 0.70 (4.7): the same groups as `virtualspecies::removeCollinearity`, keeping from each group the variable with the lowest mean |r| with variables outside the group (2024: random pick).
 5. **Background count**: fixed 25,000 (`SDM_BG_COUNT`), capped at the valid cells in section 7. (2024 rule, removed: 40% / 20% / 5% / 0.1% of study-area cells by size class; see docs/CHANGELOG.md.)
-6. **Bias layer**: if ≤50 points, drops points with NA predictors. `MASS::kde2d` density over the predictor extent.
-7. **Background points**: sampled uniformly, without replacement, from cells where all predictors are non-NA (2024: over the density raster's bounding box). The KDE layer is not used as weights (see Open methods questions).
+6. **NA removal**: if ≤50 points, drops points with NA predictors. (The 2024 unused KDE bias layer was removed.)
+7. **Background points**: sampled uniformly, without replacement, from cells where all predictors are non-NA (2024: over the KDE raster's bounding box). Not weighted for sampling effort (see Open methods questions).
 8. **Model**: `ENMevaluate` (`maxent.jar`, `doClamp = TRUE`, `parallel = FALSE`, rm `c(0.5, 1, 2)`; was `c(0.05, 0.5, 1)` in 2024). Feature classes and partitions by thinned points: ≤10 `L`; 11–15 `L, Q, LQ`; 16–25 `L, Q, H, LQ, QH` (all jackknife); 26–80 `L, Q, H, LQ, QH`; >80 `Q, H, LQ, LQP, QPT` (random k-fold). Partitions are passed as `partitions = meth`, so ENMeval's default random k-fold has 5 folds (as in 2024), not 10. Best model: lowest `or.10p.avg`, ties by highest `auc.val.avg`. Variable importance written to CSV.
 9. **Predictions**: cloglog prediction of the best model.
 10. **Uncertainty**: 3 refits with resampled background (`fc = "L"`, `rm = 1`, block partitions); CV across predictions.
