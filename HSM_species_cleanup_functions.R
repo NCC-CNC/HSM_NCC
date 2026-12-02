@@ -34,7 +34,7 @@ wgs84 <- "+proj=longlat +datum=WGS84 +no_defs +ellps=WGS84 +towgs84=0,0,0 "
 #### speciesName = scientific name of species of interest 
 #;US
 export_gbif_data <- function(speciesName){
-  Obs_data <- read_csv(paste0("C:/HSM_NCC/Data/2026_01_21_CA_GBIF_List/", speciesName, ".csv"))
+  Obs_data <- read_csv(paste0("./Data/2026_01_21_CA_GBIF_List/", speciesName, ".csv"))
   if (is.null(Obs_data)) {
     stop("no species data available")
   } else {

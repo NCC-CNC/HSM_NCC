@@ -3,3 +3,24 @@
 .RData
 .Ruserdata
 renv/library
+# Data, outputs and secrets are never committed (CLAUDE.md, Data safety)
+*.tif
+*.tif.aux.xml
+*.tfw
+*.ovr
+*.rds
+*.RDS
+*.shp
+*.shx
+*.dbf
+*.prj
+*.cpg
+.Renviron
+*.json.key
+Rplots.pdf
+Results*/
+temp_HMs_to_REMOVE/
+
+# Exception: small fixtures and reference outputs for the tests (non-sensitive species only)
+!tests/fixtures/**
+!tests/reference/**
