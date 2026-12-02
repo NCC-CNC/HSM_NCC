@@ -68,5 +68,26 @@ Using 16 virtual machiches from Google Cloud Compute to scale up the work to pro
   
  
 
+### Running and testing
+Run from the repository root with R 4.6 (PowerShell):
+
+```powershell
+$env:SDM_DATA_DIR   = "C:/HSM_NCC"            # inputs (Data/, bioclim_t/)
+$env:SDM_OUTPUT_DIR = "C:/HSM_dev_outputs"    # all outputs (never the 2024 results folder)
+& "C:\Program Files\R\R-4.6.2\bin\Rscript.exe" SDM_Pipeline_01_23_2024_vm_ready.R
+```
+
+Other settings: `SDM_SEED` (default 2026), `SDM_BG_COUNT` (background points, default 25000) and `SDM_JAVA_HEAP` (default 64g). Each species also writes `Run_metadata/<species>_run_metadata.json`: settings, point and background counts, selected model, threshold, AUC, omission rate, quality label and package versions.
+
+Tests (testthat):
+
+```powershell
+& "C:\Program Files\R\R-4.6.2\bin\Rscript.exe" -e "testthat::test_dir('tests')"   # unit tests
+$env:SDM_RUN_SMOKE = "true"                                                          # add the smoke test
+& "C:\Program Files\R\R-4.6.2\bin\Rscript.exe" -e "testthat::test_dir('tests')"
+```
+
+The smoke test runs the pipeline in test mode (`SDM_TEST_MODE=true`) on two small fixture species in `tests/fixtures/`, with ~5 km predictors, fewer models and repetitions, and the same cleaning rules, selection criteria and thresholds. It then compares the outputs with saved reference outputs in `tests/reference/`. One of the fixtures uses a synthetic range map. Fixture results test the code only; they are not habitat models.
+
 ### Future work
 - **Sampling bias correction (target-group background).** Not part of the 2026 update. Background points are currently sampled uniformly within the study area, and sampling bias is handled only by thinning. A future phase could weight background sampling by observer effort, using the GBIF records of all species in the same taxonomic group (e.g. all birds, all vascular plants), so that background points carry the same spatial bias as the presences (<a href="https://esajournals.onlinelibrary.wiley.com/doi/10.1890/07-2153.1" target="_blank">Phillips et al., 2009</a>). Rough scope: a GBIF effort download (grid-cell counts per group), one effort layer per group on the predictor grid, a rule for species without a taxonomic group, a weighted sampling option, and a seeded comparison against uniform background. AUC and omission rate depend on the background, so the comparison needs an independent check (e.g. agreement with range maps or spatially blocked validation). Estimated 1–1.5 weeks including ~40 h of model runs on a laptop.
