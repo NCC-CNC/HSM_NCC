@@ -78,6 +78,10 @@ source(file.path(repo_dir, "R", "sdm_helpers.R"))
 # in memory, which depends on free RAM, so results could differ between machines
 rasterOptions(tmpdir = temp_dir, datatype = "FLT8S")
 
+# Plots from the loop go to <output_dir>/Rplots.pdf instead of the data folder (the working
+# directory), which should stay input-only. Only when not interactive: RStudio keeps its own device.
+if (!interactive()) options(device = function(...) grDevices::pdf(file.path(output_dir, "Rplots.pdf"), ...))
+
 # 1.4. Test mode (SDM_TEST_MODE=true): fewer models and repetitions for a fast check. Cleaning rules,
 # selection criteria and thresholds are the same; background count comes from config (500).
 main_rm <- if (cfg$test_mode) c(1) else c(0.5, 1, 2)  # rm grid changed from c(0.05, 0.5, 1) in 2026
@@ -900,6 +904,9 @@ for (i in species_to_run){
     landcover_year_mode = mode_year,
     landcover_year_used = land_year,
     occurrence_points = nrow(occs_df),
+    # ENMeval drops occurrences with NA predictors and duplicates within a raster cell, so the
+    # model can use fewer points than occurrence_points (which sets the feature classes)
+    occurrence_points_model = nrow(model_species@occs),
     partitions = meth,
     n_folds = length(unique(model_species@occs.grp)),
     tune_grid = list(fc = features, rm = main_rm),

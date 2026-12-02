@@ -24,3 +24,6 @@ temp_HMs_to_REMOVE/
 # Exception: small fixtures and reference outputs for the tests (non-sensitive species only)
 !tests/fixtures/**
 !tests/reference/**
+
+# Plots written while running the pipeline on the fixtures
+tests/fixtures/**/Rplots.pdf
