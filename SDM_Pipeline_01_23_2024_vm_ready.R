@@ -69,6 +69,11 @@ if (!grepl("^[1-9][0-9]*$", bg_count_setting)) {
   stop("SDM_BG_COUNT must be a positive whole number, not '", bg_count_setting, "'")
 }
 bg_count <- as.numeric(bg_count_setting)
+# Uncertainty refits draw at most this share of the valid cells. Without it, a study area with fewer
+# valid cells than bg_count gives every refit the same background (all cells), so the 3 refits are
+# identical and the uncertainty map is 0 everywhere (tested 2026-12-02 on Lomatium brandegeei).
+# The main model still uses all cells in that case. See docs/CHANGELOG.md.
+refit_bg_share <- 0.40
 
 # Cells where every predictor layer has a value
 valid_predictor_cells <- function(predictors) {
@@ -770,12 +775,16 @@ for (i in species_to_run){
   
   # 10.1.Modelling
   model_10 <- list()
-  
+  # Refit background: the main-model count, but at most refit_bg_share of the valid cells
+  refit_bg_points <- min(background_points, round(refit_bg_share * length(bg_valid_cells)))
+  cat("Background points: valid cells", length(bg_valid_cells), "| main model", nrow(model_species@bg),
+      "| each refit", min(refit_bg_points, length(bg_valid_cells)), "\n")
+
   for(i in 1:3){
     cat(paste0("Testing background points_model_", i), '\n')
     
-    # 10.2. background (same sampling as the main model, new draw per refit)
-    bg_bias <- sample_background(background_points, noncollinear_predictors, bg_valid_cells, step = 10 * i + 2)
+    # 10.2. background (same sampling as the main model, new draw per refit, refit_bg_points)
+    bg_bias <- sample_background(refit_bg_points, noncollinear_predictors, bg_valid_cells, step = 10 * i + 2)
     colnames(bg_bias) <- colnames(occs_df)
     
     seed_step(10 * i + 3)
