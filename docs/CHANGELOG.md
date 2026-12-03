@@ -41,3 +41,10 @@
 - **Plots** from the loop go to `<output_dir>/Rplots.pdf` under `Rscript`. Before, they went to the working directory (the data folder).
 - **Test mode and tests**: `SDM_TEST_MODE=true` uses fixture data and fewer models and repetitions. Cleaning rules, selection criteria and thresholds are unchanged. testthat unit tests and a smoke test compare against reference outputs in `tests/reference/`. See CLAUDE.md, Testing. Fixture data (two non-sensitive species, ~5 km predictors, one synthetic range map) is committed in `tests/fixtures/`.
 - **Found while building the smoke test (no change made)**: ENMeval drops occurrences that share a predictor cell, so a model can use fewer points than the thinned count that selects its feature classes and partition method. Example: Lomatium brandegeei at 5 km, 18 thinned points and 11 used. Added to the "Dropped occurrences" open methods question.
+
+### Methods decisions (2026-12-03, not yet in the code)
+- **MCP buffer: 100 km, unchanged (decision, README corrected)**. The 2024 code buffered the MCP by 100 km; the README said 10 km. Kept at 100 km and the README now says 100 km. No change to results.
+- **To implement in step 5b (will change results)**, after the step 4–5 refactor so those steps still match the current reference:
+  - **Binary threshold**: cells equal to the 10th-percentile training-presence value will become 1 (`x < threshold` → 0; 2024: `x <= threshold` → 0).
+  - **NA removal for all species**: section 6 will drop points with NA predictors for every species (2024: only ≤50 thinned points; larger species had them dropped silently by ENMeval, after the feature classes and reported count were set).
+  - **One point per predictor cell**: same-cell duplicates will be removed in section 6 (2024: ENMeval dropped them silently), so the feature-class band, partition method, "<5 points" check and reported count use the points the model gets.

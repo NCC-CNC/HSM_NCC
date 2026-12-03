@@ -19,6 +19,7 @@ Roadmap (tick off as completed):
 3. [ ] Profile: timing logs per numbered section; report where time and memory go
 4. [ ] Refactor: split the main loop into functions, one per section (see Code quality goals). Outputs must be identical.
 5. [ ] Speed up the slowest sections found in step 3. raster → terra only if I approve it separately.
+5b. [ ] Methods step: implement the decided methods changes (see Open methods questions: binary threshold, NA removal for all species, same-cell duplicates), decide the remaining open questions, and fix the known bugs that change outputs or labels (BIOCLIM names, model-selection ties, NA AUC/OR). Rebuild the smoke-test reference once, saying why; log everything in docs/CHANGELOG.md.
 6. [ ] Dockerfile + renv; CI builds image and pushes to Artifact Registry tagged with commit SHA
 7. [ ] Predictor prep script: review each source for newer versions (landcover after 2022, DHI/fPAR, WorldClim); build the first versioned set as aligned COGs in GCS with manifest.csv
 8. [ ] Batch job config + submit script; copy predictors to local disk per task
@@ -153,11 +154,10 @@ Robustness:
 - **Cross-validation folds:** the 2024 run used random 5-fold for >25 points (ENMeval 2.0.4 let `method` override the 10-fold user groups; see docs/CHANGELOG.md). Step 0 keeps 5-fold via `partitions = meth`. Decide whether to move to the 10 folds the README originally described.
 - **Small study areas (decided 2026-12-02):** no minimum study-area size; species with few valid cells are still modelled. All 75 modellable species under 25,000 cells are `ECCC_SAR` species with range maps (65 under 10,000, smallest 16), and 36 of them have ≤10 thinned points. Their main model uses every valid cell as background.
 - **Sampling bias correction (deferred):** decided 2026-12-02 to keep uniform background sampling (bias handled by thinning only) and remove the unused species-own KDE layer. Target-group background (effort layers from all GBIF records per `TAX_GROUP`, used as sampling weights) is a possible later methods test; ask before starting it. (Background method and count decided 2026-12-01; see docs/CHANGELOG.md.)
-- **Dropped occurrences:** the section 6 NA-removal step only runs for ≤50 thinned points. For larger species, occurrences with NA predictors are silently dropped by ENMeval (112 of 200 for Mus musculus), while feature classes and the reported point count still use the pre-drop number. ENMeval also drops occurrences that share a raster cell (thinning is by distance, not by cell), e.g. Lomatium brandegeei in the 5 km fixture: 18 thinned points, 11 used. `run_metadata.json` now records both counts (`occurrence_points`, `occurrence_points_model`).
-- **NA-removal step** (section 6) runs only when there are ≤50 thinned points; the comment says 25.
-- **MCP buffer** is 100 km. Confirm this matches the README.
+- **Dropped occurrences and NA removal (decided 2026-12-03, implement in step 5b):** section 6 will run for every species, not only ≤50 thinned points. It will drop points with any NA predictor and keep one point per predictor cell, then apply the "<5 points" skip. Feature-class band, partition method and reported point count then use the points the model actually gets. Current behaviour (keep until 5b so steps 4–5 match the reference): NA removal only for ≤50 points (an old comment said 25); for larger species ENMeval silently drops NA points (112 of 200 for Mus musculus), and ENMeval drops same-cell duplicates for all species (Lomatium brandegeei, 5 km fixture: 18 thinned, 11 used). `run_metadata.json` records both counts (`occurrence_points`, `occurrence_points_model`).
+- **MCP buffer (decided 2026-12-03):** keep 100 km, as in 2024. The README's 10 km was wrong and has been corrected.
 - **National grid outputs** are reprojected to the grid's CRS at 1000 m but not aligned to its cells (no `to = nat_grid`).
-- **Binary threshold:** cells equal to the 10th-percentile value are classified 0 (`x <= threshold`).
+- **Binary threshold (decided 2026-12-03, implement in step 5b):** change to `x < threshold` → 0, so cells equal to the 10th-percentile value become 1 (at least 90% of training points classed as presence). Currently `x <= threshold` → 0.
 
 ## Running
 
