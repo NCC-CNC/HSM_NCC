@@ -3,6 +3,7 @@ repo_root <- normalizePath("..", winslash = "/")
 source(file.path(repo_root, "R", "config.R"))
 source(file.path(repo_root, "R", "sdm_helpers.R"))
 source(file.path(repo_root, "R", "species_selection.R"))
+source(file.path(repo_root, "R", "species_outputs.R"))
 suppressPackageStartupMessages(library(raster))
 
 # A raster layer on a small made-up grid filled with the given values

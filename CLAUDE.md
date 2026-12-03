@@ -88,7 +88,7 @@ More efficient:
 Done in step 1: `R/config.R` (`sdm_config()`) reads `SDM_DATA_DIR`, `SDM_OUTPUT_DIR`, `SDM_SEED`, `SDM_BG_COUNT`, `SDM_JAVA_HEAP` and `SDM_TEST_MODE`. The code has no drive letters (input paths are relative to the data dir), and each species writes `Run_metadata/<species>_run_metadata.json`. Still to do:
 - `SDM_PREDICTOR_VERSION`; the `setwd(data_dir)` goes away in the step 4 refactor. Linux paths are case-sensitive.
 - Inputs (species table, occurrences, predictors, range maps) live under the data dir; all outputs under the output dir.
-- Each species writes its own results/issues file; a separate step combines them. Parallel tasks never append to a shared file.
+- Done in step 2: each species writes its own results or issues file (`Model_stats/species/`, `Model_issues/species/`); `combine_outputs.R` combines them. Parallel tasks never append to a shared file.
 - `run_metadata.json` still lacks: image tag, predictor version, GBIF DOI. In a container without `.git`, set `SDM_GIT_COMMIT`.
 
 ## Testing
@@ -98,8 +98,8 @@ Run in PowerShell from the repo root (testthat 3.3.2):
 - Unit tests plus the smoke test, about 3 min: `$env:SDM_RUN_SMOKE = "true"`, then the same command. Run the smoke test before saying a change to the pipeline is done.
 
 What the tests cover:
-- Unit tests (`tests/test-*.R`, synthetic data and made-up coordinates): `sdm_config`, `seed_step`, `valid_predictor_cells`, `sample_background`, `select_noncollinear`, `clean_gbif_data`, `thin_data`, `convert_spatial_points`. The inline rules (quality label, feature/partition bands, threshold, landcover-year clamp, refit cap) get tests in step 4, when they become functions.
-- Smoke test (`tests/test-smoke.R`, helpers in `tests/helper-smoke.R`): runs the pipeline per fixture species in a separate `Rscript` process (test mode, seed 2026, output to a temp folder), one at a time. It fails on a non-zero exit or `OutOfMemoryError`/`OpenBLAS error` in the log, then compares with `tests/reference/<species>/`:
+- Unit tests (`tests/test-*.R`, synthetic data and made-up coordinates): `sdm_config`, `seed_step`, `valid_predictor_cells`, `sample_background`, `select_noncollinear`, `clean_gbif_data`, `thin_data`, `convert_spatial_points`, species selection (`parse_cli_args`, `read_species_list`, `select_species`) and the per-species outcome files (`write_issue`, `write_species_results`, `species_completed`, `combine_species_files`). The inline rules (quality label, feature/partition bands, threshold, landcover-year clamp, refit cap) get tests in step 4, when they become functions.
+- Smoke test (`tests/test-smoke.R`, helpers in `tests/helper-smoke.R`): runs the pipeline per fixture species in a separate `Rscript` process (test mode, seed 2026, output to a temp folder), one at a time. It fails on a non-zero exit or `OutOfMemoryError`/`OpenBLAS error` in the log. It also checks that the species wrote its results file and that a second run in the same output folder skips it (no ENMevaluate). It compares with `tests/reference/<species>/`:
   - Exact: kept predictors, selected fc/rm, point and background counts, partitions/folds, quality label, binary rasters, NA masks, variable-importance order.
   - AUC/OR/threshold: within 1e-6. Continuous/uncertainty rasters: within 1e-5. Importance values: within 1e-4.
 - Fixtures (`tests/fixtures/`, see its README): Lepus europaeus (42 thinned points, random k-fold, MCP) and Lomatium brandegeei (18 thinned points, jackknife, **synthetic** range map, because every real ECCC range map is a species at risk). Predictors are clipped and aggregated to ~5 km. Rebuild with `Rscript tests/make_fixtures.R` (reads `C:/HSM_NCC`).
@@ -143,7 +143,7 @@ Bugs:
 
 Robustness:
 - [ ] No `tryCatch`: unexpected errors should be logged to the issues file and the task should exit non-zero so Batch can retry.
-- [ ] Shared CSV appends → per-species files.
+- [x] Shared CSV appends → per-species files (step 2), combined by `combine_outputs.R`.
 - [x] Results and issues CSVs have no header row (header now written when each file is created, matching the 2024 column names)
 - [ ] Temp files are only cleared after a successful species; skipped species leave theirs behind.
 - [ ] Many `plot()` calls inside the loop; not needed for outputs. Under `Rscript` they now go to `<output_dir>/Rplots.pdf` instead of the data folder; remove them in step 4.
@@ -172,6 +172,7 @@ Robustness:
   - `SDM_OUTPUT_DIR`: default `C:/HSM_dev_outputs`; required in test mode.
   - `SDM_SEED`, `SDM_BG_COUNT`, `SDM_JAVA_HEAP`: default `64g`.
   - `SDM_TEST_MODE`: see Testing.
+  - `SDM_OVERWRITE`: `true` reruns species that already have a results or issues file (same as `--overwrite`).
   - Example in PowerShell: `$env:SDM_OUTPUT_DIR = "C:/HSM_dev_outputs/run1"`.
 - Helper functions are in [R/sdm_helpers.R](R/sdm_helpers.R).
 - Background sampling: always uniform over study-area cells with all predictors non-NA, for the main model and the uncertainty refits. Refits draw at most 40% of the valid cells (`refit_bg_share`, a constant near the top of the script). The log prints the valid-cell, main and refit counts per species. The 2024 bounding-box option (`SDM_BG_METHOD=bbox`) was removed on 2026-12-02. Comparison: [docs/experiments/background_sampling.md](docs/experiments/background_sampling.md).
@@ -199,7 +200,7 @@ Inputs (under `SDM_DATA_DIR`, default `C:/HSM_NCC`, the working directory; `test
 Outputs:
 - `C:/HSM_NCC/Results_2024/`: 2024 outputs. Read-only.
 - `C:/HSM_dev_outputs/`: scratch outputs from local development runs. Safe to delete.
-- The script writes under `SDM_OUTPUT_DIR` (default `C:/HSM_dev_outputs`): `Continuous_Results/` and `Binary_Results/` (national grid CRS), `Results_for_calculations/` (Albers), `Variable Importance/`, `RDS/Occs/`, `RDS/Model Predictions/`, `Model_stats/Reported_model_results.csv`, `Model_issues/Reported_model_issues.csv`, `Run_metadata/<species>_run_metadata.json`, `Rplots.pdf`.
+- The script writes under `SDM_OUTPUT_DIR` (default `C:/HSM_dev_outputs`): `Continuous_Results/` and `Binary_Results/` (national grid CRS), `Results_for_calculations/` (Albers), `Variable Importance/`, `RDS/Occs/`, `RDS/Model Predictions/`, `Model_stats/species/<species>.csv` and `Model_issues/species/<species>.csv` (one row each; a species has one or the other), `Model_stats/Reported_model_results.csv` and `Model_issues/Reported_model_issues.csv` (built by `combine_outputs.R`), `Run_metadata/<species>_run_metadata.json`, `Rplots.pdf`.
 - `<output_dir>/temp_HMs_to_REMOVE`: raster tmpdir, emptied after each successful species.
 
 On the old Linux VMs: data at `/home/sdm_ncc2023/Documents/HSM_NCC`, outputs at `.../HSM_NCC/Results`. How paths were switched is unknown.
@@ -220,6 +221,8 @@ Setup (sections 0–1) runs once, then one large `for (i in species_to_run)` loo
 9. **Predictions**: cloglog prediction of the best model.
 10. **Uncertainty**: 3 refits with resampled background (`fc = "L"`, `rm = 1`, block partitions); CV across predictions. Refit background = the main count, but at most `refit_bg_share` (40%) of valid cells, so refits differ even when the main model uses every cell.
 11. **Projection**: continuous and uncertainty to Albers at 1000 m (bilinear).
-12. **Threshold and outputs**: binary from the 10th-percentile training-presence value. Writes RDS, rasters (national grid CRS and Albers), `run_metadata.json` (12.3) and one row to `Reported_model_results.csv` (landcover years, point count, run time, AUC, OR, quality label: AUC ≥ 0.75 informative; OR ≤ 0.25 normal, 0.25–0.5 some concern, > 0.5 high concern).
+12. **Threshold and outputs**: binary from the 10th-percentile training-presence value. Writes RDS, rasters (national grid CRS and Albers), `run_metadata.json` (12.3) and, last (12.4), the one-row results file `Model_stats/species/<species>.csv` (landcover years, point count, run time, AUC, OR, quality label: AUC ≥ 0.75 informative; OR ≤ 0.25 normal, 0.25–0.5 some concern, > 0.5 high concern).
 
-**Failure handling:** no `tryCatch`. If a species has no data or <5 points after export, cleaning, thinning or NA removal, the script appends `(species, date, count, issue, stage)` to `Reported_model_issues.csv` and calls `next`. Any other error stops the batch.
+**Failure handling:** no `tryCatch`. If a species has no data or <5 points after export, cleaning, thinning or NA removal, `write_issue()` writes `(species, date, count, issue, stage)` to `Model_issues/species/<species>.csv` and the loop calls `next`. Any other error stops the run with a non-zero exit (Batch can retry the task).
+
+**Completed species are skipped:** at the start of each species the loop checks for a results or issues file and skips the species if one exists (`Skipping <species>: already completed`). The results file is written after every other output, so it means the species finished. `--overwrite` / `SDM_OVERWRITE=true` removes the old file and reruns. After the runs, `Rscript combine_outputs.R` (same `SDM_OUTPUT_DIR`) rebuilds the two combined CSVs, sorted by species; it can be rerun at any time.

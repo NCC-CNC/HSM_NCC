@@ -48,3 +48,9 @@
   - **Binary threshold**: cells equal to the 10th-percentile training-presence value will become 1 (`x < threshold` → 0; 2024: `x <= threshold` → 0).
   - **NA removal for all species**: section 6 will drop points with NA predictors for every species (2024: only ≤50 thinned points; larger species had them dropped silently by ENMeval, after the feature classes and reported count were set).
   - **One point per predictor cell**: same-cell duplicates will be removed in section 6 (2024: ENMeval dropped them silently), so the feature-class band, partition method, "<5 points" check and reported count use the points the model gets.
+
+### Step 2: species selection, per-species outputs, CI (2026-12-03, no change to results)
+- **Species selection**: the hardcoded `species_to_run` vector is gone. Species come from a list file and a 0-based index (`--species-list`, `--index`, or `SDM_SPECIES_LIST`, `BATCH_TASK_INDEX`), or `--species`. Without a selection, normal mode stops; test mode still runs the fixture species table.
+- **Per-species results and issues files (output layout change)**: each species writes `Model_stats/species/<species>.csv` or `Model_issues/species/<species>.csv` instead of appending to the shared `Reported_model_results.csv` / `Reported_model_issues.csv`. The combined files, with the same columns and format as 2024, are built by `combine_outputs.R` after the runs. The results row is now written after `run_metadata.json` (last output of a species); its values are unchanged.
+- **Completed species are skipped**: a species with a results or issues file is skipped on the next run (`--overwrite` / `SDM_OVERWRITE=true` reruns it).
+- Checked with the smoke test against the existing reference (unchanged).

@@ -52,12 +52,11 @@ output_dir <- cfg$output_dir
 
 output_subdirs <- c("Continuous_Results", "Binary_Results", "Results_for_calculations",
                     "Variable Importance", "RDS/Occs", "RDS/Model Predictions",
-                    "Model_stats", "Model_issues", "Run_metadata", "temp_HMs_to_REMOVE")
+                    "Model_stats/species", "Model_issues/species", "Run_metadata", "temp_HMs_to_REMOVE")
 for (d in output_subdirs) {
   dir.create(file.path(output_dir, d), recursive = TRUE, showWarnings = FALSE)
 }
 
-issues_file <- file.path(output_dir, "Model_issues", "Reported_model_issues.csv")
 temp_dir <- file.path(output_dir, "temp_HMs_to_REMOVE")
 
 # Random seed (env var SDM_SEED, default 2026). The seed is set again right before each random
@@ -85,6 +84,8 @@ refit_bg_share <- 0.40
 
 # Helpers: seed_step(), valid_predictor_cells(), sample_background(), select_noncollinear()
 source(file.path(repo_dir, "R", "sdm_helpers.R"))
+# Per-species results/issues files: write_issue(), write_species_results(), species_completed()
+source(file.path(repo_dir, "R", "species_outputs.R"))
 
 # 1.3. Setting temp directory
 # float64 temp files: raster's default (float32) rounds values whenever it works on disk instead of
@@ -105,6 +106,16 @@ test_kfolds <- 3                                      # random k-fold folds in t
 
 
 for (i in species_to_run){
+
+  # Skip species that already have a results or issues file (a rerun or a Batch retry), unless
+  # --overwrite or SDM_OVERWRITE=true. Overwriting first removes the old outcome file.
+  if (species_completed(output_dir, i)) {
+    if (!overwrite) {
+      message("Skipping ", i, ": already completed (results or issues file exists; use --overwrite to rerun)")
+      next
+    }
+    clear_species_outcome(output_dir, i)
+  }
   
   # set start time 
   
@@ -138,28 +149,12 @@ for (i in species_to_run){
   sp <- export_gbif_data(myspecies)
   
   if(is.null(sp)){
-    dat <- data.frame()
-    species_name <- myspecies
-    date_run <- as.character(Sys.Date())
-    data_point_count <- "NULL"
-    issue <- "No species data on GBIF"
-    stage <- "GBIF export"
-    n <- data.frame(cbind(species_name, date_run, data_point_count, issue, stage))
-    dat <- rbind(dat, n)
-    write.table(dat, file = issues_file, append = file.exists(issues_file), sep=',', row.names = F, col.names = !file.exists(issues_file))
+    write_issue(output_dir, myspecies, count = "NULL", issue = "No species data on GBIF", stage = "GBIF export")
     next
   }
   
   if (nrow(sp) < 5){
-    dat <- data.frame()
-    species_name <- myspecies
-    date_run <- as.character(Sys.Date())
-    data_point_count <- nrow(sp)
-    issue <- "Less than 5 observations - unable to run"
-    stage <- "GBIF export"
-    n <- data.frame(cbind(species_name, date_run, data_point_count, issue, stage))
-    dat <- rbind(dat, n)
-    write.table(dat, file = issues_file, append = file.exists(issues_file), sep=',', row.names = F, col.names = !file.exists(issues_file))
+    write_issue(output_dir, myspecies, count = nrow(sp), issue = "Less than 5 observations - unable to run", stage = "GBIF export")
     next
   }
   
@@ -178,15 +173,7 @@ for (i in species_to_run){
   }
   
   if (nrow(cl_species) < 5){
-    dat <- data.frame()
-    species_name <- myspecies
-    date_run <- as.character(Sys.Date())
-    data_point_count <- nrow(cl_species)
-    issue <- "Less than 5 observations - unable to run"
-    stage <- "Cleanup of species data"
-    n <- data.frame(cbind(species_name, date_run, data_point_count, issue, stage))
-    dat <- rbind(dat, n)
-    write.table(dat, file = issues_file, append = file.exists(issues_file), sep=',', row.names = F, col.names = !file.exists(issues_file))
+    write_issue(output_dir, myspecies, count = nrow(cl_species), issue = "Less than 5 observations - unable to run", stage = "Cleanup of species data")
     next
   }
   
@@ -216,15 +203,7 @@ for (i in species_to_run){
   gc()
   
   if (nrow(obs_thin) < 5){
-    dat <- data.frame()
-    species_name <- myspecies
-    date_run <- as.character(Sys.Date())
-    data_point_count <- nrow(obs_thin)
-    issue <- "Less than 5 observations - unable to run"
-    stage <- "Thinning of species data"
-    n <- data.frame(cbind(species_name, date_run, data_point_count, issue, stage))
-    dat <- rbind(dat, n)
-    write.table(dat, file = issues_file, append = file.exists(issues_file), sep=',', row.names = F, col.names = !file.exists(issues_file))
+    write_issue(output_dir, myspecies, count = nrow(obs_thin), issue = "Less than 5 observations - unable to run", stage = "Thinning of species data")
     next
   }
   
@@ -629,15 +608,7 @@ for (i in species_to_run){
     z <- data.frame(obs_thin, x)
     z <- na.omit(z)
     if (nrow(z) < 5){
-      dat <- data.frame()
-      species_name <- myspecies
-      date_run <- as.character(Sys.Date())
-      data_point_count <- nrow(z)
-      issue <- "Less than 5 observations - unable to run"
-      stage <- "Removal of NA observations"
-      n <- data.frame(cbind(species_name, date_run, data_point_count, issue, stage))
-      dat <- rbind(dat, n)
-      write.table(dat, file = issues_file, append = file.exists(issues_file), sep=',', row.names = F, col.names = !file.exists(issues_file))
+      write_issue(output_dir, myspecies, count = nrow(z), issue = "Less than 5 observations - unable to run", stage = "Removal of NA observations")
       next
     }
     
@@ -856,7 +827,6 @@ for (i in species_to_run){
   end_time <- Sys.time()
   
   
-  dat <- data.frame()
   species_name <- myspecies
   common_landcover_year <- mode_year
   landcover_year_used <- land_year
@@ -885,13 +855,8 @@ for (i in species_to_run){
     model_result <- "AUC below 0.75 - not informative, OR normal" 
   }
   
-  n <- data.frame(cbind(species_name, common_landcover_year, landcover_year_used, date_run, data_point_count, run_time, auc_value, or_value, model_result))
-  dat <- rbind(dat, n)
-  # Header row (same column names as Results_2024/Model_stats/Reported_model_results.csv)
-  # is written only when the file is first created
-  results_file <- file.path(output_dir, "Model_stats", "Reported_model_results.csv")
-  write.table(dat, file = results_file, append = file.exists(results_file), sep=',', row.names = F,
-              col.names = !file.exists(results_file))
+  # Same columns as Results_2024/Model_stats/Reported_model_results.csv; written in 12.4
+  results_row <- data.frame(cbind(species_name, common_landcover_year, landcover_year_used, date_run, data_point_count, run_time, auc_value, or_value, model_result))
 
   # 12.3. Run metadata (one JSON per species; counts and settings only, no coordinates)
   run_metadata <- list(
@@ -928,6 +893,10 @@ for (i in species_to_run){
   )
   jsonlite::write_json(run_metadata, file.path(output_dir, "Run_metadata", paste0(myspecies, "_run_metadata.json")),
                        auto_unbox = TRUE, digits = NA, pretty = TRUE)
+
+  # 12.4. Results row, written last: its file marks the species as complete, so a rerun or Batch
+  # retry skips it. Combine the per-species files with combine_outputs.R.
+  write_species_results(output_dir, myspecies, results_row)
 
   # remove temporary files 
   temp_fold <- temp_dir

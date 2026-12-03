@@ -21,5 +21,19 @@ for (sp in fixture_species(repo_root)) {
 
     problems <- compare_with_reference(sp, run_dir, ref_dir)
     expect(length(problems) == 0, paste(c("outputs differ from the reference:", problems), collapse = "\n  "))
+
+    # One results file per species (no issues file), and the combine step picks it up
+    outcome <- species_outcome_files(run_dir, sp)
+    expect_true(file.exists(outcome[["results"]]))
+    expect_false(file.exists(outcome[["issues"]]))
+    expect_equal(combine_species_files(run_dir), c(results = 1L, issues = 0L))
+
+    # A second run in the same output folder skips the completed species without modelling it
+    modified <- file.mtime(outcome[["results"]])
+    rerun <- run_fixture_pipeline(repo_root, sp, run_dir, fresh = FALSE, log_name = "rerun.log")
+    expect_equal(rerun$status, 0, info = paste(tail(rerun$log, 30), collapse = "\n"))
+    expect_true(any(grepl(paste("Skipping", sp), rerun$log, fixed = TRUE)))
+    expect_false(any(grepl("ENMevaluate", rerun$log)))
+    expect_equal(file.mtime(outcome[["results"]]), modified)
   })
 }

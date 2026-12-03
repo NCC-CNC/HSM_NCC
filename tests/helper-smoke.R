@@ -23,15 +23,17 @@ fixture_species <- function(root) {
 
 # Runs the pipeline in a fresh R process (own 4 GB Java heap) in test mode. Returns the exit
 # status, run time in minutes and log text. One process at a time: MaxEnt runs must not overlap.
-run_fixture_pipeline <- function(root, sp, output_dir) {
-  unlink(output_dir, recursive = TRUE)
-  dir.create(output_dir, recursive = TRUE)
-  log_file <- file.path(output_dir, "pipeline.log")
+# fresh = FALSE keeps earlier outputs in output_dir (to check that completed species are skipped).
+run_fixture_pipeline <- function(root, sp, output_dir, fresh = TRUE, log_name = "pipeline.log") {
+  if (fresh) unlink(output_dir, recursive = TRUE)
+  dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
+  log_file <- file.path(output_dir, log_name)
   env <- c(SDM_TEST_MODE = "true",
            SDM_DATA_DIR = file.path(root, "tests", "fixtures", sp, "data"),
            SDM_OUTPUT_DIR = output_dir,
            SDM_SEED = as.character(smoke_seed),
-           SDM_BG_COUNT = NA, SDM_JAVA_HEAP = NA)  # NA unsets: use the test-mode defaults
+           SDM_BG_COUNT = NA, SDM_JAVA_HEAP = NA,  # NA unsets: use the test-mode defaults
+           SDM_SPECIES_LIST = NA, BATCH_TASK_INDEX = NA, SDM_OVERWRITE = NA)
   start <- Sys.time()
   status <- withr::with_envvar(env, withr::with_dir(root, system2(
     file.path(R.home("bin"), "Rscript"), "SDM_Pipeline_01_23_2024_vm_ready.R",
