@@ -30,7 +30,8 @@ test_that("bad arguments stop", {
 })
 
 test_that("species lists skip comments, blank lines, spaces and a byte-order mark", {
-  path <- write_list(c(paste0(intToUtf8(0xFEFF), "# header"), "Lepus europaeus", "", "  Salix arctica  ", "# Ursus americanus"))
+  bom <- intToUtf8(0xFEFF)
+  path <- write_list(c(paste0(bom, "# header"), "Lepus europaeus", "", "  Salix arctica  ", "# Ursus americanus"))
   expect_equal(read_species_list(path), c("Lepus europaeus", "Salix arctica"))
 })
 

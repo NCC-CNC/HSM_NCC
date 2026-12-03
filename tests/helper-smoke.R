@@ -35,9 +35,11 @@ run_fixture_pipeline <- function(root, sp, output_dir, fresh = TRUE, log_name = 
            SDM_BG_COUNT = NA, SDM_JAVA_HEAP = NA,  # NA unsets: use the test-mode defaults
            SDM_SPECIES_LIST = NA, BATCH_TASK_INDEX = NA, SDM_OVERWRITE = NA)
   start <- Sys.time()
-  status <- withr::with_envvar(env, withr::with_dir(root, system2(
-    file.path(R.home("bin"), "Rscript"), "SDM_Pipeline_01_23_2024_vm_ready.R",
-    stdout = log_file, stderr = log_file)))
+  rscript <- file.path(R.home("bin"), "Rscript")
+  status <- withr::with_envvar(env, withr::with_dir(
+    root,
+    system2(rscript, "SDM_Pipeline_01_23_2024_vm_ready.R", stdout = log_file, stderr = log_file)
+  ))
   list(status = status,
        minutes = as.numeric(difftime(Sys.time(), start, units = "mins")),
        log = readLines(log_file, warn = FALSE))
@@ -46,7 +48,8 @@ run_fixture_pipeline <- function(root, sp, output_dir, fresh = TRUE, log_name = 
 # Metadata fields that must match exactly, and those compared with a tolerance. The rest (date,
 # commit, run time, package and R versions, heap) are expected to differ between runs.
 metadata_exact <- c("species", "test_mode", "seed", "landcover_year_mode", "landcover_year_used",
-                    "occurrence_points", "occurrence_points_model", "partitions", "n_folds", "tune_grid", "predictors_kept",
+                    "occurrence_points", "occurrence_points_model", "partitions", "n_folds", "tune_grid",
+                    "predictors_kept",
                     "background_valid_cells", "background_main", "background_refit",
                     "uncertainty_refits", "selected_fc", "selected_rm", "quality_label")
 metadata_tol <- c("threshold_10p", "auc_val_avg", "or_10p_avg")
@@ -59,8 +62,9 @@ tol_importance <- 1e-4
 # Compares a run's outputs with the reference. Returns a character vector of differences
 # (empty when everything matches).
 compare_with_reference <- function(sp, run_dir, ref_dir) {
-  problems <- character(0)
-  add <- function(...) problems <<- c(problems, paste0(...))
+  found <- new.env()  # collects the differences; add() appends to it
+  found$problems <- character(0)
+  add <- function(...) found$problems <- c(found$problems, paste0(...))
 
   run_meta <- jsonlite::read_json(file.path(run_dir, smoke_tables(sp)[["metadata"]]))
   ref_meta <- jsonlite::read_json(file.path(ref_dir, smoke_tables(sp)[["metadata"]]))
@@ -71,7 +75,8 @@ compare_with_reference <- function(sp, run_dir, ref_dir) {
     }
   }
   for (f in metadata_tol) {
-    a <- run_meta[[f]]; b <- ref_meta[[f]]
+    a <- run_meta[[f]]
+    b <- ref_meta[[f]]
     if (is.null(a) || is.null(b) || abs(a - b) > tol_stat) add("metadata ", f, ": ", a, " vs reference ", b)
   }
 
@@ -94,7 +99,8 @@ compare_with_reference <- function(sp, run_dir, ref_dir) {
       add(key, ": grid differs (extent, resolution or CRS)")
       next
     }
-    va <- raster::values(a); vb <- raster::values(b)
+    va <- raster::values(a)
+    vb <- raster::values(b)
     if (!identical(is.na(va), is.na(vb))) {
       add(key, ": NA mask differs in ", sum(is.na(va) != is.na(vb)), " cells")
       next
@@ -108,7 +114,7 @@ compare_with_reference <- function(sp, run_dir, ref_dir) {
       if (d > tol_raster) add(key, ": max difference ", signif(d, 3))
     }
   }
-  problems
+  found$problems
 }
 
 # Lines in a pipeline log that mean the results can't be trusted (see CLAUDE.md)

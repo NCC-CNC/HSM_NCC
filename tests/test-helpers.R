@@ -6,8 +6,10 @@ test_that("seed_step sets the seed to seed + step", {
 })
 
 test_that("valid_predictor_cells drops cells with NA in any layer", {
-  v1 <- seq_len(400); v1[c(1, 5)] <- NA
-  v2 <- seq_len(400); v2[c(5, 10)] <- NA
+  v1 <- seq_len(400)
+  v1[c(1, 5)] <- NA
+  v2 <- seq_len(400)
+  v2[c(5, 10)] <- NA
   s <- raster::stack(make_layer(v1), make_layer(v2))
   expect_equal(valid_predictor_cells(s), setdiff(1:400, c(1, 5, 10)))
 })
@@ -42,7 +44,9 @@ test_that("select_noncollinear keeps uncorrelated layers", {
 
 test_that("select_noncollinear keeps the group member least correlated with the rest", {
   set.seed(2)
-  base <- rnorm(400); other <- rnorm(400); noise <- rnorm(400)
+  base <- rnorm(400)
+  other <- rnorm(400)
+  noise <- rnorm(400)
   # a and b correlate ~0.98 (one group); b also carries some of `other`, so a adds more independent
   # information and is kept, whatever the stack order
   a <- base
@@ -54,7 +58,8 @@ test_that("select_noncollinear keeps the group member least correlated with the 
 
 test_that("select_noncollinear breaks ties by stack order", {
   set.seed(3)
-  a <- rnorm(400); other <- rnorm(400)
+  a <- rnorm(400)
+  other <- rnorm(400)
   s1 <- raster::stack(make_layer(a), make_layer(2 * a), make_layer(other))
   names(s1) <- c("a", "a2", "other")
   expect_equal(select_noncollinear(s1), c("a", "other"))
@@ -65,12 +70,16 @@ test_that("select_noncollinear breaks ties by stack order", {
 
 test_that("select_noncollinear ignores NA cells and does not depend on the seed", {
   set.seed(4)
-  a <- rnorm(400); b <- a + rnorm(400, sd = 0.1); other <- rnorm(400)
+  a <- rnorm(400)
+  b <- a + rnorm(400, sd = 0.1)
+  other <- rnorm(400)
   a[1:20] <- NA
   s <- raster::stack(make_layer(a), make_layer(b), make_layer(other))
   names(s) <- c("a", "b", "other")
-  set.seed(10); r1 <- select_noncollinear(s)
-  set.seed(99); r2 <- select_noncollinear(s)
+  set.seed(10)
+  r1 <- select_noncollinear(s)
+  set.seed(99)
+  r2 <- select_noncollinear(s)
   expect_identical(r1, r2)
   expect_length(r1, 2)
   expect_true("other" %in% r1)
@@ -78,7 +87,8 @@ test_that("select_noncollinear ignores NA cells and does not depend on the seed"
 
 test_that("the cutoff is |r| >= 0.70", {
   set.seed(5)
-  x <- rnorm(4000); y <- rnorm(4000)
+  x <- rnorm(4000)
+  y <- rnorm(4000)
   # correlation ~0.8: one group at cutoff 0.70, two separate layers at 0.90
   z <- 0.8 * x + 0.6 * y
   s <- raster::stack(make_layer(x, 40, 100), make_layer(z, 40, 100))

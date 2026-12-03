@@ -13,7 +13,8 @@ usage_text <- paste(
   "  --species-list=PATH             every species in the list",
   "  --species=\"Genus species\"       one species (repeat for more)",
   "or set SDM_SPECIES_LIST and BATCH_TASK_INDEX. Add --overwrite to rerun completed species.",
-  sep = "\n")
+  sep = "\n"
+)
 
 # Reads --name=value arguments. Unknown arguments stop with the usage text, so a typo can't
 # silently run the wrong species.

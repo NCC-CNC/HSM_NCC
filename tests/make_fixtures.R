@@ -96,7 +96,8 @@ for (sp_def in fixture_species) {
   } else {
     row$Range <- "No"
     # Unthinned points: their MCP contains the MCP of any thinned subset
-    sp_pts <- sp::SpatialPoints(cbind(cl$decimalLongitude, cl$decimalLatitude), proj4string = sp::CRS("+proj=longlat +datum=WGS84"))
+    sp_pts <- sp::SpatialPoints(cbind(cl$decimalLongitude, cl$decimalLatitude),
+                                proj4string = sp::CRS("+proj=longlat +datum=WGS84"))
     study_area <- mcp(sp_pts, percent = 100) |>
       st_as_sf() |>
       st_transform(aeac) |>
@@ -135,7 +136,8 @@ for (sp_def in fixture_species) {
   # 100 of them summed give (lake cells) / 2500 * 100.
   rel <- file.path("Data", "Lakes", "Lakes_100_wgs84.tif")
   lakes <- raster::crop(raster::raster(file.path(data_dir, rel)), ext)
-  lakes <- raster::aggregate(lakes, fact = 5, fun = function(x, na.rm = TRUE) {
+  # raster::aggregate passes na.rm to fun, so the argument keeps that name
+  lakes <- raster::aggregate(lakes, fact = 5, fun = function(x, na.rm = TRUE) {  # nolint: object_name_linter.
     if (all(is.na(x))) NA else sum(x, na.rm = TRUE) / 25
   })
   write_tif(lakes, file.path(out, rel))

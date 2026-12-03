@@ -50,8 +50,10 @@ test_that("thin_data keeps one of each cluster closer than 1 km, and is reproduc
   near$decimalLongitude <- near$decimalLongitude + c(0.001, 0.0015)
   d <- rbind(d, near)
 
-  set.seed(1); t1 <- suppressMessages(thin_data(d))
-  set.seed(1); t2 <- suppressMessages(thin_data(d))
+  set.seed(1)
+  t1 <- suppressMessages(thin_data(d))
+  set.seed(1)
+  t2 <- suppressMessages(thin_data(d))
   expect_equal(nrow(t1), 4)
   expect_identical(t1, t2)
   expect_named(t1, c("Longitude", "Latitude"))

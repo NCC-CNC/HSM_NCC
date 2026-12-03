@@ -96,6 +96,7 @@ Tests (testthat):
 & "C:\Program Files\R\R-4.6.2\bin\Rscript.exe" -e "testthat::test_dir('tests')"   # unit tests
 $env:SDM_RUN_SMOKE = "true"                                                          # add the smoke test
 & "C:\Program Files\R\R-4.6.2\bin\Rscript.exe" -e "testthat::test_dir('tests')"
+& "C:\Program Files\R\R-4.6.2\bin\Rscript.exe" -e "lintr::lint_dir('.')"          # style check: must report no lints
 ```
 
 The smoke test runs the pipeline in test mode (`SDM_TEST_MODE=true`) on two small fixture species in `tests/fixtures/`, with ~5 km predictors, fewer models and repetitions, and the same cleaning rules, selection criteria and thresholds. It then compares the outputs with saved reference outputs in `tests/reference/`. One of the fixtures uses a synthetic range map. Fixture results test the code only; they are not habitat models.

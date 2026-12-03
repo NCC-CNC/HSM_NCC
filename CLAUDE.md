@@ -96,6 +96,7 @@ Done in step 1: `R/config.R` (`sdm_config()`) reads `SDM_DATA_DIR`, `SDM_OUTPUT_
 Run in PowerShell from the repo root (testthat 3.3.2):
 - Unit tests, about 1 min: `& "C:\Program Files\R\R-4.6.2\bin\Rscript.exe" -e "testthat::test_dir('tests')"`
 - Unit tests plus the smoke test, about 3 min: `$env:SDM_RUN_SMOKE = "true"`, then the same command. Run the smoke test before saying a change to the pipeline is done.
+- Lint (lintr 3.4.0, config in `.lintr`), about 30 s: `& "C:\Program Files\R\R-4.6.2\bin\Rscript.exe" -e "lintr::lint_dir('.')"`. Must report no lints. It checks `R/`, `tests/` and new scripts; the pipeline script, cleanup functions, `gbif_backbone_species_pull.R` and `HSM_example.Rmd` are excluded until step 4 moves their code into `R/` (then remove them from `.lintr`). Line length 120. Use `# nolint: <linter>.` only with a reason.
 
 What the tests cover:
 - Unit tests (`tests/test-*.R`, synthetic data and made-up coordinates): `sdm_config`, `seed_step`, `valid_predictor_cells`, `sample_background`, `select_noncollinear`, `clean_gbif_data`, `thin_data`, `convert_spatial_points`, species selection (`parse_cli_args`, `read_species_list`, `select_species`) and the per-species outcome files (`write_issue`, `write_species_results`, `species_completed`, `combine_species_files`). The inline rules (quality label, feature/partition bands, threshold, landcover-year clamp, refit cap) get tests in step 4, when they become functions.
