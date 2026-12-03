@@ -10,7 +10,7 @@ for (sp in fixture_species(repo_root)) {
     ref_dir <- file.path(repo_root, "tests", "reference", sp)
     expect_true(dir.exists(ref_dir), info = paste("no reference for", sp, "- run tests/update_reference.R"))
 
-    run_dir <- file.path(tempdir(), "smoke", sp)
+    run_dir <- file.path(smoke_output_root(), sp)
     res <- run_fixture_pipeline(repo_root, sp, run_dir)
     message(sprintf("%s: %.1f min", sp, res$minutes))
     if (res$minutes > 10) warning(sprintf("%s took %.1f min (target: under 10)", sp, res$minutes))

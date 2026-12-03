@@ -15,7 +15,7 @@ Goal: produce updated results with current R packages, a new GBIF download and u
 Roadmap (tick off as completed):
 0. [x] Record the old VM environment; locate old outputs; check the pipeline runs locally on current R packages and list what breaks
 1. [x] TEST_MODE flag + testthat unit tests + smoke test with fixed seed and reference outputs
-2. [ ] Species chosen by index/argument instead of hardcoded vector; skip completed species; CI on pull requests
+2. [x] Species chosen by index/argument instead of hardcoded vector; skip completed species; CI on pull requests
 3. [ ] Profile: timing logs per numbered section; report where time and memory go
 4. [ ] Refactor: split the main loop into functions, one per section (see Code quality goals). Outputs must be identical.
 5. [ ] Speed up the slowest sections found in step 3. raster → terra only if I approve it separately.
@@ -25,7 +25,7 @@ Roadmap (tick off as completed):
 8. [ ] Batch job config + submit script; copy predictors to local disk per task
 9. [ ] Checkpointing, then Spot VMs
 
-Current step: 2
+Current step: 3
 
 ## Working rules
 
@@ -105,6 +105,7 @@ What the tests cover:
   - AUC/OR/threshold: within 1e-6. Continuous/uncertainty rasters: within 1e-5. Importance values: within 1e-4.
 - Fixtures (`tests/fixtures/`, see its README): Lepus europaeus (42 thinned points, random k-fold, MCP) and Lomatium brandegeei (18 thinned points, jackknife, **synthetic** range map, because every real ECCC range map is a species at risk). Predictors are clipped and aggregated to ~5 km. Rebuild with `Rscript tests/make_fixtures.R` (reads `C:/HSM_NCC`).
 - Updating the reference: `Rscript tests/update_reference.R [species]` runs each species twice and saves only if both runs match. Do this only when outputs are meant to change (methods change or fixture rebuild), and say why in the commit. Refactors (steps 4–5) must pass against the existing reference.
+- CI (`.github/workflows/ci.yaml`, GitHub Actions) runs on every pull request and on demand (Actions tab → CI → Run workflow), in `rocker/geospatial:4.6.2` with packages from the image's date-pinned snapshot. Jobs: `lint` and `unit-tests` (must pass) and `smoke-test` (`continue-on-error`, non-blocking until Linux is shown to match the Windows reference; it downloads maxent.jar 3.4.3 from the mrmaxent/Maxent repo at a pinned commit and checks its sha256, and uploads the smoke logs and fixture outputs as the `smoke-outputs` artifact). `SDM_SMOKE_DIR` sets where smoke runs write (default: a temp folder). No secrets or GCP access; never add any. Package list: `R_PACKAGES` in the workflow (replaced by renv in step 6).
 
 TEST_MODE (`SDM_TEST_MODE=true`; requires `SDM_OUTPUT_DIR`) reduces data size and repetitions only. Cleaning rules, selection criteria and thresholds are unchanged:
 - species: every species in the data dir's species table

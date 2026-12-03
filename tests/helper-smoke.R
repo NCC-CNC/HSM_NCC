@@ -17,6 +17,13 @@ smoke_tables <- function(sp) {
     variable_importance = file.path("Variable Importance", paste0(sp, "_variable_importance.csv")))
 }
 
+# Where smoke runs write their outputs: SDM_SMOKE_DIR if set (CI keeps it to upload the logs),
+# otherwise a folder in the session's temp dir
+smoke_output_root <- function() {
+  dir <- Sys.getenv("SDM_SMOKE_DIR")
+  if (dir == "") file.path(tempdir(), "smoke") else dir
+}
+
 fixture_species <- function(root) {
   list.dirs(file.path(root, "tests", "fixtures"), recursive = FALSE, full.names = FALSE)
 }
