@@ -5,6 +5,19 @@
 repo_dir <- getwd()
 source(file.path(repo_dir, "R", "config.R"))
 cfg <- sdm_config()
+# Species to run: from a species list file + index, or --species (see R/species_selection.R).
+# Chosen before packages load so a bad argument fails fast.
+source(file.path(repo_dir, "R", "species_selection.R"))
+cli <- parse_cli_args(commandArgs(trailingOnly = TRUE))
+species_to_run <- select_species(
+  cli, cfg, base_dir = repo_dir,
+  table_species = if (cfg$test_mode) {
+    # Test mode with no selection: every species in the fixture data folder's species table
+    read.csv(file.path(cfg$data_dir, "Data", "species_list", "updated_species_list_taxonomy.csv"))$Sci_Name
+  })
+overwrite <- cli$overwrite || cfg$overwrite
+message("Species to run: ", length(species_to_run),
+        if (length(species_to_run) <= 20) paste0(" (", paste(species_to_run, collapse = ", "), ")"))
 # Java heap must be set before rJava/dismo load (SDM_JAVA_HEAP, default 64g)
 options(java.parameters = paste0("-Xmx", cfg$java_heap))
 gc()
@@ -88,17 +101,7 @@ main_rm <- if (cfg$test_mode) c(1) else c(0.5, 1, 2)  # rm grid changed from c(0
 n_refits <- if (cfg$test_mode) 2 else 3               # uncertainty refits
 test_kfolds <- 3                                      # random k-fold folds in test mode (default 5)
 
-if (cfg$test_mode) {
-  # Fixture species: every species in the test data folder's species table
-  species_to_run <- read.csv("./Data/species_list/updated_species_list_taxonomy.csv")$Sci_Name
-} else {
-  # Step 0 test species (non-sensitive). The 2024 test list:
-  # 'Lagopus lagopus', 'Lasiurus borealis', 'Lepus americanus', 'Lontra canadensis',
-  # 'Lynx canadensis', 'Mergus merganser', 'Ondatra zibethicus', 'Phoca vitulina',
-  # 'Sterna paradisaea', 'Ursus americanus', 'Salix vestita', 'Salix reticulata',
-  # 'Salix brachycarpa', 'Salix arctica'
-  species_to_run <- c('Lepus europaeus')
-}
+# species_to_run was chosen at the top of the script (R/species_selection.R)
 
 
 for (i in species_to_run){

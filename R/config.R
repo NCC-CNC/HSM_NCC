@@ -7,6 +7,11 @@
 #   SDM_SEED       base random seed, whole number (default 2026)
 #   SDM_BG_COUNT   background points, positive whole number (default 25000; 500 in test mode)
 #   SDM_JAVA_HEAP  maxent.jar heap, e.g. "64g" (default 64g; 4g in test mode)
+#   SDM_SPECIES_LIST  species list file, one name per line (see R/species_selection.R)
+#   BATCH_TASK_INDEX  0-based index into the species list; set by Cloud Batch for each task
+#   SDM_OVERWRITE  "true" to rerun species that already have a results or issues file
+#
+# Command-line arguments (--species-list, --index, --species, --overwrite) override the last three.
 #
 # Test mode reduces data size and repetitions only; it never changes cleaning rules, selection
 # criteria or thresholds.
@@ -45,12 +50,27 @@ sdm_config <- function(env = Sys.getenv()) {
     stop("SDM_JAVA_HEAP must look like '64g' or '4096m', not '", java_heap, "'")
   }
 
+  species_list <- get("SDM_SPECIES_LIST", NA_character_)
+
+  task_index <- get("BATCH_TASK_INDEX", NA_character_)
+  if (!is.na(task_index) && !grepl("^[0-9]+$", task_index)) {
+    stop("BATCH_TASK_INDEX must be a whole number >= 0, not '", task_index, "'")
+  }
+
+  overwrite <- tolower(get("SDM_OVERWRITE", "false"))
+  if (!overwrite %in% c("true", "false")) {
+    stop("SDM_OVERWRITE must be 'true' or 'false', not '", overwrite, "'")
+  }
+
   list(
     test_mode = test_mode,
     data_dir = data_dir,
     output_dir = output_dir,
     seed = as.integer(seed),
     bg_count = as.numeric(bg_count),
-    java_heap = java_heap
+    java_heap = java_heap,
+    species_list = species_list,
+    task_index = as.integer(task_index),
+    overwrite = overwrite == "true"
   )
 }

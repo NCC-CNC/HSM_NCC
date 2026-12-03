@@ -88,7 +88,6 @@ More efficient:
 Done in step 1: `R/config.R` (`sdm_config()`) reads `SDM_DATA_DIR`, `SDM_OUTPUT_DIR`, `SDM_SEED`, `SDM_BG_COUNT`, `SDM_JAVA_HEAP` and `SDM_TEST_MODE`. The code has no drive letters (input paths are relative to the data dir), and each species writes `Run_metadata/<species>_run_metadata.json`. Still to do:
 - `SDM_PREDICTOR_VERSION`; the `setwd(data_dir)` goes away in the step 4 refactor. Linux paths are case-sensitive.
 - Inputs (species table, occurrences, predictors, range maps) live under the data dir; all outputs under the output dir.
-- Species selection: a species list file + `BATCH_TASK_INDEX` on Batch, or a command-line argument locally.
 - Each species writes its own results/issues file; a separate step combines them. Parallel tasks never append to a shared file.
 - `run_metadata.json` still lacks: image tag, predictor version, GBIF DOI. In a container without `.git`, set `SDM_GIT_COMMIT`.
 
@@ -123,7 +122,7 @@ Fix without changing methods; log anything that changes outputs or labels in CHA
 Paths and setup:
 - [x] Sourced filename mismatch: script sources `Species_data_cleanup_functions_new.R`; repo file is `HSM_species_cleanup_functions.R`
 - [x] `setwd("C:/HSM_NCC")` inside the cleanup functions file
-- [x] Paths are hardcoded and switched by hand between local and VM. Now data and output dirs come from `SDM_DATA_DIR` / `SDM_OUTPUT_DIR` (step 1). Species selection and the predictor version are still open, see Paths and configuration.
+- [x] Paths are hardcoded and switched by hand between local and VM. Now data and output dirs come from `SDM_DATA_DIR` / `SDM_OUTPUT_DIR` (step 1). Species are chosen by list file + index or argument (step 2). The predictor version is still open, see Paths and configuration.
 - [x] Species table moved from `C:/Results_RDS/` to `Data/species_list/updated_species_list_taxonomy.csv` (the base `updated_species_list.csv` has no `TAX_GROUP`)
 - [x] Setup block: `Results/Variable Importance` is created before `Results/` exists; the `Model_issues` branch creates `Model_stats`; `RDS/Occs/` and `RDS/Model Predictions/` are never created (now one `dir.create(recursive = TRUE)` loop under `output_dir`)
 - [ ] Runtime package installs → renv/Docker. Unused packages removed in step 0 (WorldClimTiles, devtools, usethis, rgbif, geodata, ecospat, spatialEco, rasterVis); function resolution checked to be unchanged.
@@ -161,7 +160,13 @@ Robustness:
 
 ## Running
 
-- Run from the repo root (`R/` and the cleanup functions are sourced from there): `cd C:\Github\HSM_NCC; & "C:\Program Files\R\R-4.6.2\bin\Rscript.exe" SDM_Pipeline_01_23_2024_vm_ready.R`. To choose species, edit the hardcoded `species_to_run` vector near the top (currently `Lepus europaeus`; the 2024 14-species list is in a comment). In test mode the species come from the data dir's species table.
+- Run from the repo root (`R/` and the cleanup functions are sourced from there): `cd C:\Github\HSM_NCC; & "C:\Program Files\R\R-4.6.2\bin\Rscript.exe" SDM_Pipeline_01_23_2024_vm_ready.R --species-list=config/species_lists/dev.txt --index=0`.
+- Choosing species ([R/species_selection.R](R/species_selection.R)), chosen at the top of the script before packages load:
+  - `--species-list=PATH --index=N`: one species, line N of the list counting from 0 (as `BATCH_TASK_INDEX` on Cloud Batch).
+  - `--species-list=PATH` alone: every species in the list, in order. `--species="Genus species"` (repeatable): those species; can't be combined with a list or index.
+  - Env vars instead of arguments: `SDM_SPECIES_LIST`, `BATCH_TASK_INDEX`. Arguments win. Unknown arguments stop the run.
+  - No selection: error in normal mode; in test mode, every species in the data dir's species table (the smoke test relies on this).
+  - Lists: UTF-8, one name per line, `#` comments and blank lines skipped, duplicates refused. Relative paths are read from the repo root. Committed lists in `config/species_lists/`: `dev.txt` (Lepus europaeus) and `test_2024.txt` (the 2024 test species minus Salix brachycarpa, which is `NSC_SAR`). Never commit lists with sensitive species.
 - Settings are env vars, read by `sdm_config()` in [R/config.R](R/config.R). An empty value counts as unset.
   - `SDM_DATA_DIR`: default `C:/HSM_NCC`; the script `setwd()`s there.
   - `SDM_OUTPUT_DIR`: default `C:/HSM_dev_outputs`; required in test mode.

@@ -40,3 +40,11 @@ test_that("the 2024 results folder is refused", {
   expect_error(sdm_config(c(SDM_OUTPUT_DIR = "C:/HSM_NCC/Results_2024")), "Results_2024")
   expect_error(sdm_config(c(SDM_OUTPUT_DIR = "C:\\HSM_NCC\\results_2024\\x")), "Results_2024")
 })
+
+test_that("species selection settings default to unset", {
+  cfg <- sdm_config(character(0))
+  expect_true(is.na(cfg$species_list))
+  expect_true(is.na(cfg$task_index))
+  expect_false(cfg$overwrite)
+  expect_identical(sdm_config(c(BATCH_TASK_INDEX = "12"))$task_index, 12L)
+})

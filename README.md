@@ -74,8 +74,13 @@ Run from the repository root with R 4.6 (PowerShell):
 ```powershell
 $env:SDM_DATA_DIR   = "C:/HSM_NCC"            # inputs (Data/, bioclim_t/)
 $env:SDM_OUTPUT_DIR = "C:/HSM_dev_outputs"    # all outputs (never the 2024 results folder)
-& "C:\Program Files\R\R-4.6.2\bin\Rscript.exe" SDM_Pipeline_01_23_2024_vm_ready.R
+$rscript = "C:\Program Files\R\R-4.6.2\bin\Rscript.exe"
+& $rscript SDM_Pipeline_01_23_2024_vm_ready.R --species-list=config/species_lists/test_2024.txt --index=3  # one species
+& $rscript SDM_Pipeline_01_23_2024_vm_ready.R --species-list=config/species_lists/dev.txt             # every species in a list
+& $rscript SDM_Pipeline_01_23_2024_vm_ready.R --species="Lepus europaeus"                              # one named species
 ```
+
+Species lists are text files with one species name per line (`#` starts a comment); examples are in `config/species_lists/`. The index counts from 0, as Cloud Batch's `BATCH_TASK_INDEX` does. Instead of the arguments you can set `SDM_SPECIES_LIST` and `BATCH_TASK_INDEX`. With no species chosen the script stops, except in test mode.
 
 Other settings: `SDM_SEED` (default 2026), `SDM_BG_COUNT` (background points, default 25000) and `SDM_JAVA_HEAP` (default 64g). Each species also writes `Run_metadata/<species>_run_metadata.json`: settings, point and background counts, selected model, threshold, AUC, omission rate, quality label and package versions.
 
