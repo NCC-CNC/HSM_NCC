@@ -13,16 +13,12 @@
 # ***********************************************************************************************************
 
 # load needed packages for species data cleanup 
-list.of.packages <- c("readr", "rgbif", "raster", 'dplyr', "ggplot2", "countrycode", "CoordinateCleaner", "sp", "spThin", "rnaturalearthdata")
+list.of.packages <- c("readr", "raster", 'dplyr', "ggplot2", "countrycode", "CoordinateCleaner", "sp", "spThin", "rnaturalearthdata")
 new.packages <- list.of.packages[!(list.of.packages %in% installed.packages()[,"Package"])]
 
 if(length(new.packages)) install.packages(new.packages)
 
-lapply(list.of.packages, library, character.only =TRUE) 
-
-
-# Setting main folder as a default
-setwd("C:/HSM_NCC")
+lapply(list.of.packages, library, character.only =TRUE)
 
 
 # 1.5. Setting Projection to preserve area for all files 
@@ -38,7 +34,7 @@ wgs84 <- "+proj=longlat +datum=WGS84 +no_defs +ellps=WGS84 +towgs84=0,0,0 "
 #### speciesName = scientific name of species of interest 
 #;US
 export_gbif_data <- function(speciesName){
-  Obs_data <- read_csv(paste0("C:/HSM_NCC/Data/2026_01_21_CA_GBIF_List/", speciesName, ".csv"))
+  Obs_data <- read_csv(paste0("./Data/2026_01_21_CA_GBIF_List/", speciesName, ".csv"))
   if (is.null(Obs_data)) {
     stop("no species data available")
   } else {
@@ -128,7 +124,8 @@ plot_gbif_data <- function(data) {
 thin_data <- function(data, thinning_par = 1) {
   
   # run algorithm 
-  Obs_data_thinned <- thin(data, lat.col = 'decimalLatitude', long.col = 'decimalLongitude', spec.col = 'scientificName', thin.par = thinning_par, 
+  # spThin:: because terra (attached later via virtualspecies) also exports thin()
+  Obs_data_thinned <- spThin::thin(data, lat.col = 'decimalLatitude', long.col = 'decimalLongitude', spec.col = 'scientificName', thin.par = thinning_par, 
                            reps = 1,
                            locs.thinned.list.return = TRUE,
                            write.files = FALSE,

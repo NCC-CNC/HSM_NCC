@@ -1,0 +1,15 @@
+# The 2024 test species, minus Salix brachycarpa (flagged NSC_SAR in the species table; species at
+# risk are not listed in committed files). One species name per line; # starts a comment.
+Lagopus lagopus
+Lasiurus borealis
+Lepus americanus
+Lontra canadensis
+Lynx canadensis
+Mergus merganser
+Ondatra zibethicus
+Phoca vitulina
+Sterna paradisaea
+Ursus americanus
+Salix vestita
+Salix reticulata
+Salix arctica

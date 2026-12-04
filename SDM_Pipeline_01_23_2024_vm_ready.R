@@ -1,19 +1,34 @@
 # Habitat Suitability Models (HSMs)
 # Nikol Dimitrov, Richard Scuster and Juan Zuloaga
 # Pipeline - May 2023 /
-# set Java options here before running any code or packages
-options(java.parameters = "-Xmx64g" ) #for 256GB ram machine 
+# Run from the repo root. Settings come from environment variables (see R/config.R).
+repo_dir <- getwd()
+source(file.path(repo_dir, "R", "config.R"))
+cfg <- sdm_config()
+# Species to run: from a species list file + index, or --species (see R/species_selection.R).
+# Chosen before packages load so a bad argument fails fast.
+source(file.path(repo_dir, "R", "species_selection.R"))
+cli <- parse_cli_args(commandArgs(trailingOnly = TRUE))
+species_to_run <- select_species(
+  cli, cfg, base_dir = repo_dir,
+  table_species = if (cfg$test_mode) {
+    # Test mode with no selection: every species in the fixture data folder's species table
+    read.csv(file.path(cfg$data_dir, "Data", "species_list", "updated_species_list_taxonomy.csv"))$Sci_Name
+  })
+overwrite <- cli$overwrite || cfg$overwrite
+message("Species to run: ", length(species_to_run),
+        if (length(species_to_run) <= 20) paste0(" (", paste(species_to_run, collapse = ", "), ")"))
+# Java heap must be set before rJava/dismo load (SDM_JAVA_HEAP, default 64g)
+options(java.parameters = paste0("-Xmx", cfg$java_heap))
 gc()
 ######### START PIPELINE ######################
 
 # 0. Packages required -----------
 
-list.of.packages <- c("usethis", "spatialEco", "devtools", "rJava", "raster", "rasterVis", "devtools", "ggplot2", "countrycode", "CoordinateCleaner", "rgbif", "raster", 'dismo', 'ENMeval', 'dplyr', "ecospat",
-                      'adehabitatHR', "sf", "spThin", "WorldClimTiles", "virtualspecies", "rnaturalearthdata", "geodata")
+# rnaturalearthdata is not called directly; CoordinateCleaner's "countries" test needs it installed
+list.of.packages <- c("rJava", "raster", "ggplot2", "countrycode", "CoordinateCleaner", 'dismo', 'ENMeval', 'dplyr',
+                      'adehabitatHR', "sf", "spThin", "virtualspecies", "rnaturalearthdata")
 new.packages <- list.of.packages[!(list.of.packages %in% installed.packages()[,"Package"])]
-
-devtools::install_github("kapitzas/WorldClimTiles") # to load and merge BIOCLIM tiles
-# (https://github.com/kapitzas/WorldClimTiles/blob/master/README.md)
 
 if(length(new.packages)) install.packages(new.packages)
 
@@ -23,101 +38,84 @@ system.file("java", package="dismo")
 
 # 1. Settings ----------
 
-# 1.1. Creating main folder
+# 1.1. Folders
 
-# Checking of folder exists
-if(!dir.exists("C:/HSM_NCC")){
-  dir.create("C:/HSM_NCC")
-  print("dir created")
-}else{
-  print("dir exists")
+# repo_dir (set above) is captured before setwd() so the cleanup functions are sourced from the repo.
+
+# Inputs are read relative to the data folder (SDM_DATA_DIR)
+setwd(cfg$data_dir)
+
+# All outputs go under one folder (SDM_OUTPUT_DIR). Never Results_2024 (sdm_config() refuses it).
+output_dir <- cfg$output_dir
+
+# 1.2. Creating output and temporary folders
+
+output_subdirs <- c("Continuous_Results", "Binary_Results", "Results_for_calculations",
+                    "Variable Importance", "RDS/Occs", "RDS/Model Predictions",
+                    "Model_stats/species", "Model_issues/species", "Run_metadata", "temp_HMs_to_REMOVE")
+for (d in output_subdirs) {
+  dir.create(file.path(output_dir, d), recursive = TRUE, showWarnings = FALSE)
 }
 
-# Setting main folder as a default
-setwd("C:/HSM_NCC")
+temp_dir <- file.path(output_dir, "temp_HMs_to_REMOVE")
 
-# 1.2. Creating a directory to save temporary files that will be deleted after process
+# Random seed (env var SDM_SEED, default 2026). The seed is set again right before each random
+# step (thinning, background points, k-fold partitions, uncertainty refits). Step offsets in use:
+# 1 thinning, 3 background, 4 folds; 10*i + 2 background and 10*i + 3 folds for refit i. Retired
+# (kept unused so the other draws don't change): 2 and 10*i + 1 (2024 randomPoints call), 5 (random
+# collinear pick). One set.seed() per
+# species is not enough: raster names its temp files with sample(), so whenever it writes to disk
+# (which depends on free RAM) it uses up random numbers and shifts every later draw.
+run_seed <- cfg$seed
 
-if(!dir.exists("./temp_HMs_to_REMOVE")){
-  dir.create("./temp_HMs_to_REMOVE")
-  print("dir created")
-}else{
-  print("dir exists")
-}
+# Background points are sampled uniformly from study-area cells where every predictor has a value,
+# for the main model and the uncertainty refits (the 2024 run sampled over the bounding box; see
+# docs/experiments/background_sampling.md).
+# Background point count (env var SDM_BG_COUNT): a positive whole number, default 25000, capped at
+# the number of valid cells.
+# A fixed count: map stability depended on the number of points, not on study-area size, and it
+# keeps uncertainty layers comparable across species. See docs/experiments/background_count.md
+bg_count <- cfg$bg_count
+# Uncertainty refits draw at most this share of the valid cells. Without it, a study area with fewer
+# valid cells than bg_count gives every refit the same background (all cells), so the 3 refits are
+# identical and the uncertainty map is 0 everywhere (tested 2026-12-02 on Lomatium brandegeei).
+# The main model still uses all cells in that case. See docs/CHANGELOG.md.
+refit_bg_share <- 0.40
 
-# Creating directories to save results 
-
-if(!dir.exists("./Results/Variable Importance")){
-  dir.create("./Results/Variable Importance")
-  print("dir created")
-}else{
-  print("dir exists")
-}
-
-
-if(!dir.exists("./Results")){
-  dir.create("./Results")
-  print("dir created")
-}else{
-  print("dir exists")
-}
-
-if(!dir.exists("./Results/Continuous_Results")){
-  dir.create("./Results/Continuous_Results")
-  print("dir created")
-}else{
-  print("dir exists")
-}
-
-if(!dir.exists("./Results/Binary_Results")){
-  dir.create("./Results/Binary_Results")
-  print("dir created")
-}else{
-  print("dir exists")
-}
-
-if(!dir.exists("./Results/Results_for_calculations")){
-  dir.create("./Results/Results_for_calculations")
-  print("dir created")
-}else{
-  print("dir exists")
-}
-
-if(!dir.exists("./Results/Model_stats")){
-  dir.create("./Results/Model_stats")
-  print("dir created")
-}else{
-  print("dir exists")
-} 
-
-if(!dir.exists("./Results/Model_issues")){
-  dir.create("./Results/Model_stats")
-  print("dir created")
-}else{
-  print("dir exists")
-} 
- 
+# Helpers: seed_step(), valid_predictor_cells(), sample_background(), select_noncollinear()
+source(file.path(repo_dir, "R", "sdm_helpers.R"))
+# Per-species results/issues files: write_issue(), write_species_results(), species_completed()
+source(file.path(repo_dir, "R", "species_outputs.R"))
 
 # 1.3. Setting temp directory
-rasterOptions(tmpdir=file.path("./temp_HMs_to_REMOVE"))
+# float64 temp files: raster's default (float32) rounds values whenever it works on disk instead of
+# in memory, which depends on free RAM, so results could differ between machines
+rasterOptions(tmpdir = temp_dir, datatype = "FLT8S")
 
-species_to_run <- c('Lagopus lagopus',
-                    'Lasiurus borealis',
-                    'Lepus americanus',
-                    'Lontra canadensis',
-                    'Lynx canadensis',
-                    'Mergus merganser',
-                    'Ondatra zibethicus',
-                    'Phoca vitulina',
-                    'Sterna paradisaea',
-                    'Ursus americanus',
-                    'Salix vestita',
-                    'Salix reticulata',
-                    'Salix brachycarpa',
-                    'Salix arctica')
-               
+# Plots from the loop go to <output_dir>/Rplots.pdf instead of the data folder (the working
+# directory), which should stay input-only. Only when not interactive: RStudio keeps its own device.
+if (!interactive()) options(device = function(...) grDevices::pdf(file.path(output_dir, "Rplots.pdf"), ...))
+
+# 1.4. Test mode (SDM_TEST_MODE=true): fewer models and repetitions for a fast check. Cleaning rules,
+# selection criteria and thresholds are the same; background count comes from config (500).
+main_rm <- if (cfg$test_mode) c(1) else c(0.5, 1, 2)  # rm grid changed from c(0.05, 0.5, 1) in 2026
+n_refits <- if (cfg$test_mode) 2 else 3               # uncertainty refits
+test_kfolds <- 3                                      # random k-fold folds in test mode (default 5)
+
+# species_to_run was chosen at the top of the script (R/species_selection.R)
+
 
 for (i in species_to_run){
+
+  # Skip species that already have a results or issues file (a rerun or a Batch retry), unless
+  # --overwrite or SDM_OVERWRITE=true. Overwriting first removes the old outcome file.
+  if (species_completed(output_dir, i)) {
+    if (!overwrite) {
+      message("Skipping ", i, ": already completed (results or issues file exists; use --overwrite to rerun)")
+      next
+    }
+    clear_species_outcome(output_dir, i)
+  }
   
   # set start time 
   
@@ -137,41 +135,26 @@ for (i in species_to_run){
   
   # Sourcing species cleanup functions 
   
-  source("Species_data_cleanup_functions_new.R")
+  # Kept inside the loop as in 2024: it also redefines wgs84 (adds +towgs84)
+  source(file.path(repo_dir, "HSM_species_cleanup_functions.R"))
   
   # 2.Occurrences ------------
   
   # 2.1. Loading data from GBIF (https://www.gbif.org/)
 
   myspecies <- i
-  species_rangemap <- read.csv("C:/Results_RDS/updated_species_list.csv")
-  myspecies_rangemap <- species_rangemap[species_rangemap$Sci.Name == myspecies, ]
+  species_rangemap <- read.csv("./Data/species_list/updated_species_list_taxonomy.csv")
+  myspecies_rangemap <- species_rangemap[species_rangemap$Sci_Name == myspecies, ]
   
   sp <- export_gbif_data(myspecies)
   
   if(is.null(sp)){
-    dat <- data.frame()
-    species_name <- myspecies
-    date_run <- as.character(Sys.Date())
-    data_point_count <- "NULL"
-    issue <- "No species data on GBIF"
-    stage <- "GBIF export"
-    n <- data.frame(cbind(species_name, date_run, data_point_count, issue, stage))
-    dat <- rbind(dat, n)
-    write.table(dat, file= "C:/Results_RDS/Model_issues/Reported_model_issues.csv", append = T, sep=',', row.names = F, col.names = F)
+    write_issue(output_dir, myspecies, count = "NULL", issue = "No species data on GBIF", stage = "GBIF export")
     next
   }
   
   if (nrow(sp) < 5){
-    dat <- data.frame()
-    species_name <- myspecies
-    date_run <- as.character(Sys.Date())
-    data_point_count <- nrow(sp)
-    issue <- "Less than 5 observations - unable to run"
-    stage <- "GBIF export"
-    n <- data.frame(cbind(species_name, date_run, data_point_count, issue, stage))
-    dat <- rbind(dat, n)
-    write.table(dat, file= "C:/Results_RDS/Model_issues/Reported_model_issues.csv", append = T, sep=',', row.names = F, col.names = F)
+    write_issue(output_dir, myspecies, count = nrow(sp), issue = "Less than 5 observations - unable to run", stage = "GBIF export")
     next
   }
   
@@ -190,15 +173,7 @@ for (i in species_to_run){
   }
   
   if (nrow(cl_species) < 5){
-    dat <- data.frame()
-    species_name <- myspecies
-    date_run <- as.character(Sys.Date())
-    data_point_count <- nrow(cl_species)
-    issue <- "Less than 5 observations - unable to run"
-    stage <- "Cleanup of species data"
-    n <- data.frame(cbind(species_name, date_run, data_point_count, issue, stage))
-    dat <- rbind(dat, n)
-    write.table(dat, file= "C:/Results_RDS/Model_issues/Reported_model_issues.csv", append = T, sep=',', row.names = F, col.names = F)
+    write_issue(output_dir, myspecies, count = nrow(cl_species), issue = "Less than 5 observations - unable to run", stage = "Cleanup of species data")
     next
   }
   
@@ -223,19 +198,12 @@ for (i in species_to_run){
   
   # 2.4. Spatial thinning
   
+  seed_step(run_seed, 1)
   obs_thin <- thin_data(cl_species)
   gc()
   
   if (nrow(obs_thin) < 5){
-    dat <- data.frame()
-    species_name <- myspecies
-    date_run <- as.character(Sys.Date())
-    data_point_count <- nrow(obs_thin)
-    issue <- "Less than 5 observations - unable to run"
-    stage <- "Thinning of species data"
-    n <- data.frame(cbind(species_name, date_run, data_point_count, issue, stage))
-    dat <- rbind(dat, n)
-    write.table(dat, file= "C:/Results_RDS/Model_issues/Reported_model_issues.csv", append = T, sep=',', row.names = F, col.names = F)
+    write_issue(output_dir, myspecies, count = nrow(obs_thin), issue = "Less than 5 observations - unable to run", stage = "Thinning of species data")
     next
   }
   
@@ -332,10 +300,8 @@ for (i in species_to_run){
   gc()
   # 4.2. Bioclim
   
-  # Idenfitying tiles based on Area of study
-  
-  box_extent_bioclim <- tile_name(as(box_extent_analysis_bf, 'Spatial'), "worldclim") # determine which WorldClim tiles your study area intersects with.
-  
+  # WorldClim 2.1 BIOCLIM is read from local files below (WorldClimTiles no longer used)
+
   # Creating folder
  # if(dir.exists("./bioclim_t")){
   #}else{
@@ -350,115 +316,115 @@ for (i in species_to_run){
     #mask(box_extent_analysis_bf)
   
   
-  bioclim_1 <- raster("C:/HSM_NCC/bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_1.tif") %>%
+  bioclim_1 <- raster("./bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_1.tif") %>%
     crop(box_extent_analysis_bf) %>% 
     mask(box_extent_analysis_bf) %>% 
     resample(vrm, method = "ngb")
   names(bioclim_1) <- "Annual Mean Temperature"
   
-  bioclim_2 <- raster("C:/HSM_NCC/bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_2.tif") %>%
+  bioclim_2 <- raster("./bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_2.tif") %>%
     crop(box_extent_analysis_bf) %>% 
     mask(box_extent_analysis_bf) %>% 
     resample(vrm, method = "ngb")
   names(bioclim_1) <- "Mean Diurnal Range"
   
-  bioclim_3 <- raster("C:/HSM_NCC/bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_3.tif") %>%
+  bioclim_3 <- raster("./bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_3.tif") %>%
     crop(box_extent_analysis_bf) %>% 
     mask(box_extent_analysis_bf) %>% 
     resample(vrm, method = "ngb")
   names(bioclim_1) <- "Isothermality"
   
-  bioclim_4 <- raster("C:/HSM_NCC/bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_4.tif") %>%
+  bioclim_4 <- raster("./bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_4.tif") %>%
     crop(box_extent_analysis_bf) %>% 
     mask(box_extent_analysis_bf) %>% 
     resample(vrm, method = "ngb")
   names(bioclim_1) <- "Temperature Seasonality"
   
-  bioclim_5 <- raster("C:/HSM_NCC/bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_5.tif") %>%
+  bioclim_5 <- raster("./bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_5.tif") %>%
     crop(box_extent_analysis_bf) %>% 
     mask(box_extent_analysis_bf) %>% 
     resample(vrm, method = "ngb")
   names(bioclim_1) <- "Max Temperature of Warmest Month"
   
-  bioclim_6 <- raster("C:/HSM_NCC/bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_6.tif") %>%
+  bioclim_6 <- raster("./bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_6.tif") %>%
     crop(box_extent_analysis_bf) %>% 
     mask(box_extent_analysis_bf) %>% 
     resample(vrm, method = "ngb")
   names(bioclim_1) <- "Min Temperature of Coldest Month"
   
-  bioclim_7 <- raster("C:/HSM_NCC/bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_7.tif") %>%
+  bioclim_7 <- raster("./bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_7.tif") %>%
     crop(box_extent_analysis_bf) %>% 
     mask(box_extent_analysis_bf) %>% 
     resample(vrm, method = "ngb")
   names(bioclim_1) <- "Min Temperature of Coldest Month"
   
-  bioclim_8 <- raster("C:/HSM_NCC/bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_8.tif") %>%
+  bioclim_8 <- raster("./bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_8.tif") %>%
     crop(box_extent_analysis_bf) %>% 
     mask(box_extent_analysis_bf) %>% 
     resample(vrm, method = "ngb")
   names(bioclim_1) <- "Mean Temperature of Wettest Quarter"
   
-  bioclim_9 <- raster("C:/HSM_NCC/bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_9.tif") %>%
+  bioclim_9 <- raster("./bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_9.tif") %>%
     crop(box_extent_analysis_bf) %>% 
     mask(box_extent_analysis_bf) %>% 
     resample(vrm, method = "ngb")
   names(bioclim_1) <- "Mean Temperature of Driest Quarter"
   
-  bioclim_10 <- raster("C:/HSM_NCC/bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_10.tif") %>%
+  bioclim_10 <- raster("./bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_10.tif") %>%
     crop(box_extent_analysis_bf) %>% 
     mask(box_extent_analysis_bf) %>% 
     resample(vrm, method = "ngb")
   names(bioclim_1) <- "Mean Temperature of Warmest Quarter"
   
-  bioclim_11 <- raster("C:/HSM_NCC/bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_11.tif") %>%
+  bioclim_11 <- raster("./bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_11.tif") %>%
     crop(box_extent_analysis_bf) %>% 
     mask(box_extent_analysis_bf) %>% 
     resample(vrm, method = "ngb")
   names(bioclim_1) <- "Mean Temperature of Coldest Quarter"
   
-  bioclim_12 <- raster("C:/HSM_NCC/bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_12.tif") %>%
+  bioclim_12 <- raster("./bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_12.tif") %>%
     crop(box_extent_analysis_bf) %>% 
     mask(box_extent_analysis_bf) %>% 
     resample(vrm, method = "ngb")
   names(bioclim_1) <- "Annual Precipitation"
   
-  bioclim_13 <- raster("C:/HSM_NCC/bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_13.tif") %>%
+  bioclim_13 <- raster("./bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_13.tif") %>%
     crop(box_extent_analysis_bf) %>% 
     mask(box_extent_analysis_bf) %>% 
     resample(vrm, method = "ngb")
   names(bioclim_1) <- "Precipitation of Wettest Month"
   
-  bioclim_14 <- raster("C:/HSM_NCC/bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_14.tif") %>%
+  bioclim_14 <- raster("./bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_14.tif") %>%
     crop(box_extent_analysis_bf) %>% 
     mask(box_extent_analysis_bf) %>% 
     resample(vrm, method = "ngb")
   names(bioclim_1) <- "Precipitation of Driest Month"
   
-  bioclim_15 <- raster("C:/HSM_NCC/bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_15.tif") %>%
+  bioclim_15 <- raster("./bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_15.tif") %>%
     crop(box_extent_analysis_bf) %>% 
     mask(box_extent_analysis_bf) %>% 
     resample(vrm, method = "ngb")
   names(bioclim_1) <- "Precipitation Seasonality"
   
-  bioclim_16 <- raster("C:/HSM_NCC/bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_16.tif") %>%
+  bioclim_16 <- raster("./bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_16.tif") %>%
     crop(box_extent_analysis_bf) %>% 
     mask(box_extent_analysis_bf) %>% 
     resample(vrm, method = "ngb")
   names(bioclim_1) <- "Precipitation of Wettest Quarter"
   
-  bioclim_17 <- raster("C:/HSM_NCC/bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_17.tif") %>%
+  bioclim_17 <- raster("./bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_17.tif") %>%
     crop(box_extent_analysis_bf) %>% 
     mask(box_extent_analysis_bf) %>% 
     resample(vrm, method = "ngb")
   names(bioclim_1) <- "Precipitation of Driest Quarter"
   
-  bioclim_18 <- raster("C:/HSM_NCC/bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_18.tif") %>%
+  bioclim_18 <- raster("./bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_18.tif") %>%
     crop(box_extent_analysis_bf) %>% 
     mask(box_extent_analysis_bf) %>% 
     resample(vrm, method = "ngb")
   names(bioclim_1) <- "Precipitation of Warmest Quarter"
   
-  bioclim_19 <- raster("C:/HSM_NCC/bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_19.tif") %>%
+  bioclim_19 <- raster("./bioclim_t/climate/wc2.1_30s/wc2.1_30s_bio_19.tif") %>%
     crop(box_extent_analysis_bf) %>% 
     mask(box_extent_analysis_bf) %>% 
     resample(vrm, method = "ngb")
@@ -612,10 +578,9 @@ for (i in species_to_run){
   
   # 4.7. Removing collinear variables
   
-  # Calculating collinearity
-  collinearity_test <- removeCollinearity(predictors,
-                                          multicollinearity.cutoff = 0.70, 
-                                          plot = F, select.variables = T, sample.points = FALSE)
+  # One variable per correlated group (|r| >= 0.70), chosen by a fixed rule (select_noncollinear);
+  # the 2024 run picked one at random with removeCollinearity(select.variables = TRUE)
+  collinearity_test <- select_noncollinear(predictors, cutoff = 0.70)
   gc()
   
   # Sub-setting variables
@@ -626,58 +591,14 @@ for (i in species_to_run){
   rm(predictors, box_extent_analysis, box_extent_analysis_bf_aeac)
   
   # 5. Creating background points ----------
-  # Identify number of background points (bg) for HSMs within the geographic range (EBARs), testing three bg.
-  
-  # 5.1. Calculating number of grid cells in predictor variable
-  pixel_1000Km2 <- (1000*1000)/1000000
-  study_area_size <- cellStats((((noncollinear_predictors[[1]]*0)+1)*pixel_1000Km2), 'sum', na.rm=T)
-  study_area_size
-  gc()
-  
-  # 5.2. Selecting bg (two options: in case small geographic ranges)
-  
-  small_study_area <- 0.40 # take 40% if area of study contains less than 100,000 grid cells
-  
-  huge_study_area <- 0.20 # take 20% if area of study contains  100,000 - 1,000,000 grid cells
-  
-  very_huge_study_area <- 0.05 # take 5% if area of study contains more than 1,000,000 grid cells
-  
-  extremely_huge_study_area <- 0.001 #take 1% if area of study contains more than 2,000,000 grid cells 
-  
-  too_big_area <- 0.00025
-  
-  study_area_size
-  
-  if(study_area_size < 100000){
-    
-    background_points <- c(
-      round(study_area_size*small_study_area, 0)
-    )
-  }else if(study_area_size >= 100000 & study_area_size < 1000000){
-    
-    background_points <- c(
-      round(study_area_size*huge_study_area, 0)
-    )
-  }else if(study_area_size >= 1000000 & study_area_size < 2000000){
-    
-    background_points <- c(
-      round(study_area_size*very_huge_study_area, 0)
-    )
-  }else if (study_area_size >= 2000000){
-    
-    background_points <- c(
-      round(study_area_size*extremely_huge_study_area, 0)
-    )} else if (study_area_size >= 3000000){
-      
-      background_points <- c(
-        round(study_area_size*too_big_area, 0)
-    )}
-  # 6. Creating sampling bias layer-----------
-  
-  # Creating a sampling bias layer to select background point from these areas
-  # UsIng MASS::kde2d
-  
-  #sub step - only for obs less than 25 
+  # Fixed count (SDM_BG_COUNT, default 25000), capped at the valid cells in section 7. The 2024 run
+  # used a share of study-area cells instead (see docs/CHANGELOG.md).
+  background_points <- bg_count
+
+  # 6. Removing occurrences with NA predictors -----------
+  # Runs only for <= 50 thinned points (open methods question). The 2024 script also built a KDE
+  # "bias layer" of the species' own points here, but never used it as sampling weights; removed
+  # 2026-12-02 (sampling bias is handled by thinning only; see docs/CHANGELOG.md).
   gc()
   
   
@@ -687,37 +608,13 @@ for (i in species_to_run){
     z <- data.frame(obs_thin, x)
     z <- na.omit(z)
     if (nrow(z) < 5){
-      dat <- data.frame()
-      species_name <- myspecies
-      date_run <- as.character(Sys.Date())
-      data_point_count <- nrow(z)
-      issue <- "Less than 5 observations - unable to run"
-      stage <- "Removal of NA observations"
-      n <- data.frame(cbind(species_name, date_run, data_point_count, issue, stage))
-      dat <- rbind(dat, n)
-      write.table(dat, file= "C:/Results_RDS/Model_issues/Reported_model_issues.csv", append = T, sep=',', row.names = F, col.names = F)
+      write_issue(output_dir, myspecies, count = nrow(z), issue = "Less than 5 observations - unable to run", stage = "Removal of NA observations")
       next
     }
     
     obs_thin <- z %>% 
       dplyr::select("Longitude", "Latitude")
   }
-  
-  points_thin_sf <- st_as_sf(data.frame(obs_thin), coords=c("Longitude","Latitude"), crs=wgs84)
-  
-  
-  obs_density <- MASS::kde2d(st_coordinates(st_as_sf(points_thin_sf))[,1],
-                             st_coordinates(st_as_sf(points_thin_sf))[,2],
-                             lims = c(range(noncollinear_predictors[[1]]@extent@xmin,
-                                            noncollinear_predictors[[1]]@extent@xmax),
-                                      range(noncollinear_predictors[[1]]@extent@ymin,
-                                            noncollinear_predictors[[1]]@extent@ymax))) %>%
-    
-    raster()
-  
-  obs_density_a_wgs84 <- projectRaster(obs_density, crs = wgs84, res = 0.008333333)%>%
-    resample(noncollinear_predictors[[1]])
-  
   
   gc()
   
@@ -730,16 +627,9 @@ for (i in species_to_run){
   occs_df <-  data.frame(st_coordinates(occs))%>%
     dplyr::rename(Longitude = X,  Latitude =  Y)
   
-  # 7.2. creating pseudo-absences
-  
-  bg_points <- dismo::randomPoints(obs_density_a_wgs84, n = background_points) %>% as.data.frame()
-  colnames(bg_points) <- colnames(occs)
-  
-  # 7.3. background using bias
-  bg_bias <- xyFromCell(!is.na(obs_density_a_wgs84),
-                        sample(ncell(!is.na(obs_density_a_wgs84)),
-                               nrow(bg_points),
-                               prob =  values(!is.na(obs_density_a_wgs84))))
+  # 7.2. background: uniform over study-area cells with all predictors non-NA
+  bg_valid_cells <- valid_predictor_cells(noncollinear_predictors)
+  bg_bias <- sample_background(background_points, noncollinear_predictors, bg_valid_cells, seed = run_seed, step = 3)
   colnames(bg_bias) <- colnames(occs_df)
   gc()
   
@@ -764,38 +654,38 @@ for (i in species_to_run){
     meth = 'randomkfold'
     features <- c("Q",  "H", "LQ", "LQP", "QPT")
   }
+  # Test mode: only the first feature class of the band (the band rules above still apply)
+  if (cfg$test_mode) features <- features[1]
   features
   meth
-  
+
   # 8.1.2. Partition: select method based on number of occurrences
-  
-  if(!is.null(occs_df)){
-    
-    if(nrow(occs_df) <=25){
-      user_partition  <- get.jackknife(occs_df, bg_bias)
-      
-    }else if(nrow(occs_df) > 25){
-      user_partition  <- get.randomkfold(occs_df, bg_bias, 10)
-    }
-  }
-  
+
+  # In the 2024 run (ENMeval 2.0.4) `method = meth` overrode `partitions = 'user'`, so the
+  # 10-fold user groups built here were ignored and ENMeval used its own partitions:
+  # jackknife for <=25 points, random 5-fold (default kfolds) for >25. ENMeval >= 2.0.5
+  # removed `method`; `partitions = meth` keeps the 2024 behaviour (see docs/CHANGELOG.md).
+
   # 8.1.3. Run model, using ENMeval package (Maxent algorithm)
   gc()
   parallel::detectCores()
-  
+
+  # ENMeval >= 2.0.5 only accepts terra SpatRaster predictors (converted before seeding)
+  envs_terra <- terra::rast(noncollinear_predictors)
+  # NULL is ENMeval's default (5 random folds); test mode uses fewer folds
+  main_partition_settings <- if (cfg$test_mode && meth == "randomkfold") list(kfolds = test_kfolds) else NULL
+  seed_step(run_seed, 4)  # random k-fold partitions are drawn inside ENMevaluate
   model_species <- ENMeval::ENMevaluate(occs = occs_df,
-                                        envs = noncollinear_predictors,
-                                        bg = bg_bias, 
+                                        envs = envs_terra,
+                                        bg = bg_bias,
                                         algorithm = "maxent.jar",
-                                        method = meth,
-                                        partitions = 'user',
-                                        user.grp = (list(occs.grp = user_partition$occs.grp,
-                                                         bg.grp = user_partition$bg.grp)),
-                                        tune.args = list(fc = features, rm = c(0.05,0.5, 1)), # let' test 3 values
+                                        partitions = meth,
+                                        partition.settings = main_partition_settings,
+                                        # rm grid changed from c(0.05, 0.5, 1) in 2026 (see docs/CHANGELOG.md)
+                                        tune.args = list(fc = features, rm = main_rm),
                                         parallel =  FALSE,
                                         doClamp = T,
-                                        updateProgress = TRUE,
-                                        parallelType = "doParallel")
+                                        updateProgress = TRUE)
   
   
   # 8.2. Model results 
@@ -826,11 +716,13 @@ for (i in species_to_run){
   v <- variable_importance %>% 
     arrange(desc(permutation.importance))
   
-  write.csv(v, file = paste0("C:/Results_RDS/Variable Importance/", myspecies, "_variable_importance.csv"))
+  write.csv(v, file = file.path(output_dir, "Variable Importance", paste0(myspecies, "_variable_importance.csv")))
   # 9. Predictions -------
   
   all_model_prediction <- eval.predictions(model_species)
-  best_model_prediction <- eval.predictions(model_species)[[optimal_model$tune.args]]
+  # ENMeval >= 2.0.5 returns a SpatRaster; convert back to raster for the code below.
+  # Layer name selects the same layer the 2024 factor index did.
+  best_model_prediction <- raster::raster(eval.predictions(model_species)[[as.character(optimal_model$tune.args)]])
   
   plot(best_model_prediction) 
   plot(occs, add=T)
@@ -839,35 +731,33 @@ for (i in species_to_run){
   
   # 10.1.Modelling
   model_10 <- list()
-  
-  for(i in 1:3){
+  # Refit background: the main-model count, but at most refit_bg_share of the valid cells
+  refit_bg_points <- min(background_points, round(refit_bg_share * length(bg_valid_cells)))
+  cat("Background points: valid cells", length(bg_valid_cells), "| main model", nrow(model_species@bg),
+      "| each refit", min(refit_bg_points, length(bg_valid_cells)), "\n")
+
+  for(i in seq_len(n_refits)){
     cat(paste0("Testing background points_model_", i), '\n')
     
-    bg_points <- dismo::randomPoints(obs_density_a_wgs84, n = background_points) %>% as.data.frame()
-    colnames(bg_points) <- colnames(obs_thin)
-    
-    # 10.2.background using bias
-    bg_bias <- xyFromCell(!is.na(obs_density_a_wgs84),
-                          sample(ncell(!is.na(obs_density_a_wgs84)),
-                                 nrow(bg_points),
-                                 prob =  values(!is.na(obs_density_a_wgs84))))
+    # 10.2. background (same sampling as the main model, new draw per refit, refit_bg_points)
+    bg_bias <- sample_background(refit_bg_points, noncollinear_predictors, bg_valid_cells, seed = run_seed, step = 10 * i + 2)
     colnames(bg_bias) <- colnames(occs_df)
     
+    seed_step(run_seed, 10 * i + 3)
     model_10[[i]] <- ENMevaluate(occs = occs_df,
-                                 envs = noncollinear_predictors,
-                                 bg = bg_bias, 
+                                 envs = envs_terra,
+                                 bg = bg_bias,
                                  algorithm = 'maxent.jar',
                                  partitions = 'block',
                                  tune.args = list(fc = "L", rm = 1),
                                  parallel =  FALSE,
-                                 updateProgress = TRUE,
-                                 parallelType = "doParallel"
+                                 updateProgress = TRUE
     )
     
   }
   
   # 10.3. Calculating coefficient of variance
-  model_10_predictions <- stack(lapply(model_10, eval.predictions))
+  model_10_predictions <- stack(lapply(model_10, function(m) raster::raster(eval.predictions(m))))
   uncertainty <- raster::cv(model_10_predictions, na.rm=F)
   
   # 11. Projecting outputs -----------
@@ -892,8 +782,11 @@ for (i in species_to_run){
   
   # 90% of records 
   
-  write_rds(occs, paste0("C:/Results_RDS/RDS/Occs/", myspecies))
-  write_rds(best_model_prediction, paste0("C:/Results_RDS/RDS/Model Predictions/", myspecies))
+  write_rds(occs, file.path(output_dir, "RDS", "Occs", myspecies))
+  # readAll: if raster holds the layer in a temp file, the RDS would store only a pointer to it,
+  # and the temp folder is emptied after each species
+  write_rds(if (fromDisk(best_model_prediction)) readAll(best_model_prediction) else best_model_prediction,
+            file.path(output_dir, "RDS", "Model Predictions", myspecies))
   
   pred_vals_presence <- raster::extract(best_model_prediction, occs)
   
@@ -921,20 +814,19 @@ for (i in species_to_run){
   species_uncertainty_nat_grid <- projectRaster(uncertainty, crs = proj4string(nat_grid), res = 1000, method = "bilinear")
   binary_species_prediction_nat_grid <- projectRaster(or.10.threshold.imposed, crs = proj4string(nat_grid), res = 1000, method = "ngb")
   # 12.1.1 Write NCC projected rasters 
-  writeRaster(species_prediction_nat_grid, filename = paste0("C:/Results_RDS/Continuous_Results/", myspecies,"_continuous.tif"), options = c('TFW = YES'), overwrite = TRUE)
-  writeRaster(species_uncertainty_nat_grid, filename = paste0("C:/Results_RDS/Continuous_Results/",myspecies, "_uncertainty.tif"), options = c('TFW = YES'), overwrite = TRUE)
-  writeRaster(binary_species_prediction_nat_grid, filename = paste0("C:/Results_RDS/Binary_Results/",myspecies, ".tif"), options = c('TFW = YES'), datatype= "INT4U", overwrite = TRUE)
-  
-  # 12.2. Write aeac projected rasters for calculations 
-  writeRaster(model_species_prediction_p, filename = paste0("C:/Results_RDS/Results_for_calculations/", myspecies,"_continuous.tif"), options = c('TFW = YES'), overwrite = TRUE)
-  writeRaster(uncertainty_p, filename = paste0("C:/Results_RDS/Results_for_calculations/",myspecies, "_uncertainty.tif"), options = c('TFW = YES'), overwrite = TRUE)
-  writeRaster(model_species_prediction_binary_p, filename= paste0("C:/Results_RDS/Results_for_calculations/",myspecies, "_binary.tif"), options = c('TFW = YES'), datatype= "INT4U", overwrite = TRUE)
+  writeRaster(species_prediction_nat_grid, filename = file.path(output_dir, "Continuous_Results", paste0(myspecies, "_continuous.tif")), options = c('TFW = YES'), datatype = "FLT4S", overwrite = TRUE)  # float32 as in 2024
+  writeRaster(species_uncertainty_nat_grid, filename = file.path(output_dir, "Continuous_Results", paste0(myspecies, "_uncertainty.tif")), options = c('TFW = YES'), datatype = "FLT4S", overwrite = TRUE)  # float32 as in 2024
+  writeRaster(binary_species_prediction_nat_grid, filename = file.path(output_dir, "Binary_Results", paste0(myspecies, ".tif")), options = c('TFW = YES'), datatype= "INT4U", overwrite = TRUE)
+
+  # 12.2. Write aeac projected rasters for calculations
+  writeRaster(model_species_prediction_p, filename = file.path(output_dir, "Results_for_calculations", paste0(myspecies, "_continuous.tif")), options = c('TFW = YES'), datatype = "FLT4S", overwrite = TRUE)  # float32 as in 2024
+  writeRaster(uncertainty_p, filename = file.path(output_dir, "Results_for_calculations", paste0(myspecies, "_uncertainty.tif")), options = c('TFW = YES'), datatype = "FLT4S", overwrite = TRUE)  # float32 as in 2024
+  writeRaster(model_species_prediction_binary_p, filename = file.path(output_dir, "Results_for_calculations", paste0(myspecies, "_binary.tif")), options = c('TFW = YES'), datatype= "INT4U", overwrite = TRUE)
   
   # Report runtime, AUC, OR: 
   end_time <- Sys.time()
   
   
-  dat <- data.frame()
   species_name <- myspecies
   common_landcover_year <- mode_year
   landcover_year_used <- land_year
@@ -963,12 +855,51 @@ for (i in species_to_run){
     model_result <- "AUC below 0.75 - not informative, OR normal" 
   }
   
-  n <- data.frame(cbind(species_name, common_landcover_year, landcover_year_used, date_run, data_point_count, run_time, auc_value, or_value, model_result))
-  dat <- rbind(dat, n)
-  write.table(dat, file= "C:/Results_RDS/Model_stats/Reported_model_results.csv", append = T, sep=',', row.names = F, col.names = F)
-  
+  # Same columns as Results_2024/Model_stats/Reported_model_results.csv; written in 12.4
+  results_row <- data.frame(cbind(species_name, common_landcover_year, landcover_year_used, date_run, data_point_count, run_time, auc_value, or_value, model_result))
+
+  # 12.3. Run metadata (one JSON per species; counts and settings only, no coordinates)
+  run_metadata <- list(
+    species = myspecies,
+    date_run = date_run,
+    git_commit = git_commit(repo_dir),
+    test_mode = cfg$test_mode,
+    seed = run_seed,
+    java_heap = cfg$java_heap,
+    r_version = R.version.string,
+    packages = package_versions(c("ENMeval", "predicts", "dismo", "raster", "terra", "sf",
+                                  "CoordinateCleaner", "spThin", "rJava")),
+    landcover_year_mode = mode_year,
+    landcover_year_used = land_year,
+    occurrence_points = nrow(occs_df),
+    # ENMeval drops occurrences with NA predictors and duplicates within a raster cell, so the
+    # model can use fewer points than occurrence_points (which sets the feature classes)
+    occurrence_points_model = nrow(model_species@occs),
+    partitions = meth,
+    n_folds = length(unique(model_species@occs.grp)),
+    tune_grid = list(fc = features, rm = main_rm),
+    predictors_kept = names(noncollinear_predictors),
+    background_valid_cells = length(bg_valid_cells),
+    background_main = nrow(model_species@bg),
+    background_refit = min(refit_bg_points, length(bg_valid_cells)),
+    uncertainty_refits = n_refits,
+    selected_fc = as.character(optimal_model$fc),
+    selected_rm = as.numeric(as.character(optimal_model$rm)),
+    threshold_10p = threshold,
+    auc_val_avg = auc_value,
+    or_10p_avg = or_value,
+    quality_label = model_result,
+    run_time_hours = as.numeric(run_time)
+  )
+  jsonlite::write_json(run_metadata, file.path(output_dir, "Run_metadata", paste0(myspecies, "_run_metadata.json")),
+                       auto_unbox = TRUE, digits = NA, pretty = TRUE)
+
+  # 12.4. Results row, written last: its file marks the species as complete, so a rerun or Batch
+  # retry skips it. Combine the per-species files with combine_outputs.R.
+  write_species_results(output_dir, myspecies, results_row)
+
   # remove temporary files 
-  temp_fold <- './temp_HMs_to_REMOVE'
+  temp_fold <- temp_dir
   
   # get all files in the directories, recursively
   f <- list.files(temp_fold, include.dirs = F, full.names = T, recursive = T)
