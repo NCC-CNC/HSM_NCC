@@ -55,3 +55,7 @@
 - **Completed species are skipped**: a species with a results or issues file is skipped on the next run (`--overwrite` / `SDM_OVERWRITE=true` reruns it).
 - Checked with the smoke test against the existing reference (unchanged).
 - **Lint and CI**: `.lintr` (lintr 3.4.0) for `R/`, `tests/` and new scripts; GitHub Actions workflow `.github/workflows/ci.yaml` runs lint, unit tests and the smoke test on pull requests, on Linux (`rocker/geospatial:4.6.2`). On the first CI run (2026-12-04, commit 310b387) the smoke test on Linux matched the Windows reference for both fixture species, so the smoke test was made blocking. maxent.jar in CI is 3.4.3 from the mrmaxent/Maxent repo, the same file as the local jar (identical sha256).
+
+### Step 3: profiling (2026-12-04, no change to results)
+
+- Each species writes `Profiling/<species>_profile.csv`: per numbered section, run time, peak R memory, Java heap in use, whole-process memory and raster temp-folder size. `profile_summary.R` prints a per-species table. Profiling only reads counters; the smoke test passes against the unchanged reference.

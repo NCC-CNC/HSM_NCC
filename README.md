@@ -90,6 +90,12 @@ Each species writes one summary row: `Model_stats/species/<species>.csv` when it
 
 Other settings: `SDM_SEED` (default 2026), `SDM_BG_COUNT` (background points, default 25000) and `SDM_JAVA_HEAP` (default 64g). Each species also writes `Run_metadata/<species>_run_metadata.json`: settings, point and background counts, selected model, threshold, AUC, omission rate, quality label and package versions.
 
+Each species also writes `Profiling/<species>_profile.csv`: one row per numbered section with its run time, peak R memory, Java heap in use, whole-process memory and raster temp-folder size (the log prints a `[profile]` line per section too). To print a per-species table with each section's share of the time:
+
+```powershell
+& $rscript profile_summary.R   # uses the same SDM_OUTPUT_DIR; also writes Profiling/profile_summary.csv
+```
+
 Tests (testthat):
 
 ```powershell

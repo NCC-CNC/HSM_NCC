@@ -2,6 +2,7 @@
 # Nikol Dimitrov, Richard Scuster and Juan Zuloaga
 # Pipeline - May 2023 /
 # Run from the repo root. Settings come from environment variables (see R/config.R).
+script_start <- Sys.time()  # for the profile's "0-1 Packages and settings" row
 repo_dir <- getwd()
 source(file.path(repo_dir, "R", "config.R"))
 cfg <- sdm_config()
@@ -52,7 +53,8 @@ output_dir <- cfg$output_dir
 
 output_subdirs <- c("Continuous_Results", "Binary_Results", "Results_for_calculations",
                     "Variable Importance", "RDS/Occs", "RDS/Model Predictions",
-                    "Model_stats/species", "Model_issues/species", "Run_metadata", "temp_HMs_to_REMOVE")
+                    "Model_stats/species", "Model_issues/species", "Run_metadata", "Profiling",
+                    "temp_HMs_to_REMOVE")
 for (d in output_subdirs) {
   dir.create(file.path(output_dir, d), recursive = TRUE, showWarnings = FALSE)
 }
@@ -86,6 +88,8 @@ refit_bg_share <- 0.40
 source(file.path(repo_dir, "R", "sdm_helpers.R"))
 # Per-species results/issues files: write_issue(), write_species_results(), species_completed()
 source(file.path(repo_dir, "R", "species_outputs.R"))
+# Timing and memory per section: section_profiler() writes Profiling/<species>_profile.csv
+source(file.path(repo_dir, "R", "profiling.R"))
 
 # 1.3. Setting temp directory
 # float64 temp files: raster's default (float32) rounds values whenever it works on disk instead of
@@ -104,6 +108,8 @@ test_kfolds <- 3                                      # random k-fold folds in t
 
 # species_to_run was chosen at the top of the script (R/species_selection.R)
 
+# Sections 0-1 run once per R process; their time goes in the first profiled species' file
+setup_seconds <- as.numeric(difftime(Sys.time(), script_start, units = "secs"))
 
 for (i in species_to_run){
 
@@ -120,7 +126,12 @@ for (i in species_to_run){
   # set start time 
   
   start_time <- Sys.time()
-  
+
+  # Step 3 profiling: one row per section in Profiling/<species>_profile.csv (see R/profiling.R)
+  prof <- section_profiler(file.path(output_dir, "Profiling", paste0(i, "_profile.csv")), temp_dir,
+                           setup_seconds = setup_seconds)
+  setup_seconds <- NULL  # setup is reported once per R process
+
   # version.string R version 
   R.Version()
   
@@ -157,7 +168,8 @@ for (i in species_to_run){
     write_issue(output_dir, myspecies, count = nrow(sp), issue = "Less than 5 observations - unable to run", stage = "GBIF export")
     next
   }
-  
+  prof$mark("2.1 Load occurrences")
+
   # 2.2. plotting uncleaned data 
   
   plot_gbif_data(sp)
@@ -195,7 +207,8 @@ for (i in species_to_run){
   } else {
     land_year <- mode_year
   }
-  
+  prof$mark("2.2-2.3 Clean occurrences")
+
   # 2.4. Spatial thinning
   
   seed_step(run_seed, 1)
@@ -212,7 +225,8 @@ for (i in species_to_run){
   Obs_gbif_data_sp <- convert_spatial_points(obs_thin)
   
   Obs_gbif_data_sp
-  
+  prof$mark("2.4-2.5 Thin occurrences")
+
   # 3. Area of study -------------
   
   # Creating box extent to download predictors
@@ -258,7 +272,8 @@ for (i in species_to_run){
     box_extent_analysis_bf_aeac <- st_as_sf(box_extent_analysis_bf)%>%
       st_transform(aeac)
   }
-  
+  prof$mark("3 Study area")
+
   # 4. Predictors ------------
   
   # 4.1. Topographic heterogeneity
@@ -298,6 +313,8 @@ for (i in species_to_run){
   names(Northness) <- "Northness"
   
   gc()
+  prof$mark("4.1 Topography")
+
   # 4.2. Bioclim
   
   # WorldClim 2.1 BIOCLIM is read from local files below (WorldClimTiles no longer used)
@@ -431,6 +448,8 @@ for (i in species_to_run){
   names(bioclim_1) <- "Precipitation of Coldest Quarter"
   gc()
   
+  prof$mark("4.2 BIOCLIM")
+
   # 4.3. Productivity
   
   # Loading Dynamic Habitat Index  (all .tiff files)
@@ -464,6 +483,8 @@ for (i in species_to_run){
   names(fpar_b3_mean) <- "Variation_annual_productivity_b3"      # rename variable
   gc()
   
+  prof$mark("4.3 fPAR")
+
   # 4.4. Water proximity
   
   # Percentage of lakes
@@ -478,7 +499,9 @@ for (i in species_to_run){
   names(lakes_100m_agg) <- "Lakes_percentage"
   gc()
   
-  # 4.5 Landcover data 
+  prof$mark("4.4 Lakes")
+
+  # 4.5 Landcover data
   
   # Bare areas
   bare_areas <- raster(paste0("./Data/Landcover/bare_areas_reclass/landcover_" , land_year, "_bare_areas_resample.tif")) %>% 
@@ -529,6 +552,8 @@ for (i in species_to_run){
   names(Urban_areas) <- "Urban_areas"
   gc()
   
+  prof$mark("4.5 Landcover")
+
   # 4.6.  Stacking Predictors ----------
   
   predictors <- stack(vrm,
@@ -575,7 +600,8 @@ for (i in species_to_run){
      bioclim_8,bioclim_9,bioclim_10, bioclim_11,bioclim_12,bioclim_13,bioclim_14,bioclim_15,bioclim_16,bioclim_17,
      bioclim_18,bioclim_19)
   gc()
-  
+  prof$mark("4.6 Stack predictors")
+
   # 4.7. Removing collinear variables
   
   # One variable per correlated group (|r| >= 0.70), chosen by a fixed rule (select_noncollinear);
@@ -589,7 +615,8 @@ for (i in species_to_run){
   noncollinear_predictors[[2]]
   
   rm(predictors, box_extent_analysis, box_extent_analysis_bf_aeac)
-  
+  prof$mark("4.7 Collinearity")
+
   # 5. Creating background points ----------
   # Fixed count (SDM_BG_COUNT, default 25000), capped at the valid cells in section 7. The 2024 run
   # used a share of study-area cells instead (see docs/CHANGELOG.md).
@@ -617,7 +644,8 @@ for (i in species_to_run){
   }
   
   gc()
-  
+  prof$mark("5-6 NA removal")
+
   # 7. Model fitting ------
   
   # 7.1. Renaming observations columns
@@ -632,7 +660,8 @@ for (i in species_to_run){
   bg_bias <- sample_background(background_points, noncollinear_predictors, bg_valid_cells, seed = run_seed, step = 3)
   colnames(bg_bias) <- colnames(occs_df)
   gc()
-  
+  prof$mark("7 Background points")
+
   # 8. Modeling (using Maxent in ENMeval) basic parameters
   
   # 8.1. Model settings
@@ -686,8 +715,9 @@ for (i in species_to_run){
                                         parallel =  FALSE,
                                         doClamp = T,
                                         updateProgress = TRUE)
-  
-  
+  prof$mark("8 Main model (ENMevaluate)")
+
+
   # 8.2. Model results 
   
   # 8.2.1. All models
@@ -717,6 +747,7 @@ for (i in species_to_run){
     arrange(desc(permutation.importance))
   
   write.csv(v, file = file.path(output_dir, "Variable Importance", paste0(myspecies, "_variable_importance.csv")))
+  prof$mark("8.2 Model selection, importance")
   # 9. Predictions -------
   
   all_model_prediction <- eval.predictions(model_species)
@@ -726,7 +757,8 @@ for (i in species_to_run){
   
   plot(best_model_prediction) 
   plot(occs, add=T)
-  
+  prof$mark("9 Predictions")
+
   # 10.  Model uncertainty ---------
   
   # 10.1.Modelling
@@ -753,13 +785,14 @@ for (i in species_to_run){
                                  parallel =  FALSE,
                                  updateProgress = TRUE
     )
-    
+    prof$mark(paste("10 Uncertainty refit", i))
   }
   
   # 10.3. Calculating coefficient of variance
   model_10_predictions <- stack(lapply(model_10, function(m) raster::raster(eval.predictions(m))))
   uncertainty <- raster::cv(model_10_predictions, na.rm=F)
-  
+  prof$mark("10.3 Uncertainty CV")
+
   # 11. Projecting outputs -----------
   # Projecting to aeac to preserve areas and allow calculations 
   model_species_prediction_p <- projectRaster(best_model_prediction, crs = aeac, res = 1000, method = "bilinear")
@@ -778,6 +811,7 @@ for (i in species_to_run){
   
   plot(model_species_prediction_p)
   dev.off()
+  prof$mark("11 Projection, plots")
   # 12. Thresholding values:
   
   # 90% of records 
@@ -805,6 +839,7 @@ for (i in species_to_run){
   model_species_prediction_binary_p <- projectRaster(or.10.threshold.imposed, crs = aeac, res = 1000, method = "ngb")
   
   plot(or.10.threshold.imposed)
+  prof$mark("12 Threshold, RDS")
   # 12. Write outputs -----------
   
   # 12.1. Load and project into NCC national grid 
@@ -822,8 +857,9 @@ for (i in species_to_run){
   writeRaster(model_species_prediction_p, filename = file.path(output_dir, "Results_for_calculations", paste0(myspecies, "_continuous.tif")), options = c('TFW = YES'), datatype = "FLT4S", overwrite = TRUE)  # float32 as in 2024
   writeRaster(uncertainty_p, filename = file.path(output_dir, "Results_for_calculations", paste0(myspecies, "_uncertainty.tif")), options = c('TFW = YES'), datatype = "FLT4S", overwrite = TRUE)  # float32 as in 2024
   writeRaster(model_species_prediction_binary_p, filename = file.path(output_dir, "Results_for_calculations", paste0(myspecies, "_binary.tif")), options = c('TFW = YES'), datatype= "INT4U", overwrite = TRUE)
-  
-  # Report runtime, AUC, OR: 
+  prof$mark("12.1-12.2 Project, write rasters")
+
+  # Report runtime, AUC, OR:
   end_time <- Sys.time()
   
   
@@ -897,6 +933,7 @@ for (i in species_to_run){
   # 12.4. Results row, written last: its file marks the species as complete, so a rerun or Batch
   # retry skips it. Combine the per-species files with combine_outputs.R.
   write_species_results(output_dir, myspecies, results_row)
+  prof$mark("12.3-12.4 Metadata, results")
 
   # remove temporary files 
   temp_fold <- temp_dir
@@ -905,5 +942,6 @@ for (i in species_to_run){
   f <- list.files(temp_fold, include.dirs = F, full.names = T, recursive = T)
   # remove the files
   file.remove(f)
+  prof$mark("Temp cleanup")
 
 }
