@@ -60,7 +60,7 @@ jobs:
       - name: Install Java
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends default-jdk
+          apt-get install -y --no-install-recommends default-jdk curl ca-certificates
           R CMD javareconf
       - name: Install R packages
         run: install2.r --error --skipinstalled $R_PACKAGES
