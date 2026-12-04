@@ -46,7 +46,6 @@ jobs:
   smoke-test:
     runs-on: ubuntu-latest
     container: rocker/geospatial:4.6.2
-    continue-on-error: true  # non-blocking until Linux is known to match the Windows reference
     timeout-minutes: 45
     env:
       SDM_RUN_SMOKE: "true"
