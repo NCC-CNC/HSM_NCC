@@ -59,3 +59,4 @@
 ### Step 3: profiling (2026-12-04, no change to results)
 
 - Each species writes `Profiling/<species>_profile.csv`: per numbered section, run time, peak R memory, Java heap in use, whole-process memory and raster temp-folder size. `profile_summary.R` prints a per-species table. Profiling only reads counters; the smoke test passes against the unchanged reference.
+- Profiled Lepus europaeus, Vireo philadelphicus and Salix arctica in full: see docs/experiments/profiling_step3.md.

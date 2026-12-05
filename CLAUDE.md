@@ -16,7 +16,7 @@ Roadmap (tick off as completed):
 0. [x] Record the old VM environment; locate old outputs; check the pipeline runs locally on current R packages and list what breaks
 1. [x] TEST_MODE flag + testthat unit tests + smoke test with fixed seed and reference outputs
 2. [x] Species chosen by index/argument instead of hardcoded vector; skip completed species; CI on pull requests
-3. [ ] Profile: timing logs per numbered section; report where time and memory go
+3. [x] Profile: timing logs per numbered section; report where time and memory go (docs/experiments/profiling_step3.md)
 4. [ ] Refactor: split the main loop into functions, one per section (see Code quality goals). Outputs must be identical.
 5. [ ] Speed up the slowest sections found in step 3. raster → terra only if I approve it separately.
 5b. [ ] Methods step: implement the decided methods changes (see Open methods questions: binary threshold, NA removal for all species, same-cell duplicates), decide the remaining open questions, and fix the known bugs that change outputs or labels (BIOCLIM names, model-selection ties, NA AUC/OR). Rebuild the smoke-test reference once, saying why; log everything in docs/CHANGELOG.md.
@@ -25,7 +25,7 @@ Roadmap (tick off as completed):
 8. [ ] Batch job config + submit script; copy predictors to local disk per task
 9. [ ] Checkpointing, then Spot VMs
 
-Current step: 3
+Current step: 4
 
 ## Working rules
 
@@ -68,6 +68,7 @@ Cleaner:
 
 More efficient:
 - Optimize only what profiling (step 3) shows is slow. Report before/after timings.
+- Step 3 result ([docs/experiments/profiling_step3.md](docs/experiments/profiling_step3.md)): MaxEnt (sections 8 and 10) is 94–96% of run time; predictor prep is under 4%. For large study areas time and memory grow with the number of cells (likely ENMeval predicting all 15 candidate models over the study area). Salix arctica (20.7M cells): 11.9 h, 53 GB process peak, 12 GB raster temp files. Lepus europaeus (150k cells): 22 min, 3.3 GB.
 - Run MaxEnt sequentially: keep ENMeval `parallel = FALSE` and the uncertainty refits one after another, and run one pipeline R process per machine. Parallel MaxEnt runs cause Java `OutOfMemoryError`; ENMeval then records failed folds as NA statistics, so the run can finish with wrong results. Parallelism comes from running many species at once, one species per Batch task/VM.
 - Speed up by avoiding repeated raster reads, crops and resamples instead.
 - Watch memory: each R process sets a 64 GB Java heap. When testing, check logs for `OutOfMemoryError` or `OpenBLAS error` before trusting results.
