@@ -58,13 +58,15 @@ read_bioclim <- function(data_dir, area, template) {
   layers
 }
 
-# 4.3 fPAR / DHI: each band averaged over all files in Data/fpar_can
+# 4.3 fPAR / DHI: each band averaged over all files in Data/fpar_can. Each file is read and cropped once
+# for all its bands (roadmap 5.2; 2024 read every file once per band). Cropping a multi-band file and then
+# taking one band gives the same values as cropping that band.
 read_fpar <- function(data_dir, area, template) {
   files <- list.files(file.path(data_dir, "Data", "fpar_can"), pattern = ".tif$", full.names = TRUE)
+  cropped <- lapply(files, function(f) raster::crop(raster::brick(f), area))
   lapply(seq_len(nrow(fpar_layers)), function(k) {
-    bands <- raster::stack(lapply(files, raster::raster, band = fpar_layers$band[k]))
-    r <- raster::mask(raster::resample(raster::calc(raster::crop(bands, area), mean), template, method = "ngb"),
-                      area)
+    bands <- raster::stack(lapply(cropped, function(b) b[[fpar_layers$band[k]]]))
+    r <- raster::mask(raster::resample(raster::calc(bands, mean), template, method = "ngb"), area)
     names(r) <- fpar_layers$name[k]
     r
   })
