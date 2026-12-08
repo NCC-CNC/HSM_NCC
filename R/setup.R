@@ -7,18 +7,20 @@ crs_wgs84 <- "+proj=longlat +datum=WGS84 +no_defs +ellps=WGS84 +towgs84=0,0,0 "
 crs_aeac <- paste("+proj=aea +lat_1=50 +lat_2=70 +lat_0=40 +lon_0=-96 +x_0=0 +y_0=0 +ellps=GRS80",
                   "+datum=NAD83 +units=m +no_defs")
 
-# Attaches the packages the pipeline uses, in the 2024 order. The order matters while code still calls
-# functions without package:: (terra, attached by virtualspecies, masks several raster functions).
-pipeline_packages <- c("rJava", "raster", "ggplot2", "countrycode", "CoordinateCleaner", "dismo", "ENMeval",
-                       "dplyr", "adehabitatHR", "sf", "spThin", "virtualspecies", "rnaturalearthdata",
-                       "readr", "sp")
+# Packages the pipeline needs. Every call in R/ names its package (raster::crop, dplyr::filter, ...), so
+# nothing is attached and the result can't depend on which package masks which. Loading the namespaces
+# here only checks they are installed and fails fast (no installs at run time).
+#   dismo, predicts: MaxEnt via ENMeval (maxent.jar must be in predicts' java folder)
+#   rJava: loaded after options(java.parameters) so the heap size applies
+#   rnaturalearthdata: needed by CoordinateCleaner's "countries" test
+pipeline_packages <- c("rJava", "raster", "terra", "sf", "sp", "dplyr", "readr", "countrycode", "CoordinateCleaner",
+                       "rnaturalearthdata", "spThin", "adehabitatHR", "dismo", "predicts", "ENMeval", "jsonlite")
 load_pipeline_packages <- function(packages = pipeline_packages) {
   missing <- packages[!vapply(packages, requireNamespace, logical(1), quietly = TRUE)]
   if (length(missing) > 0) {
     stop("Missing R packages: ", paste(missing, collapse = ", "),
          ". Install them first (no installs at run time).", call. = FALSE)
   }
-  for (p in packages) suppressPackageStartupMessages(library(p, character.only = TRUE))
   invisible(packages)
 }
 

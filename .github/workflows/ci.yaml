@@ -18,8 +18,8 @@ env:
   # R packages for the pipeline, tests and lint. Binaries from the date-pinned package snapshot of
   # the rocker image (renv replaces this list in step 6).
   R_PACKAGES: >-
-    raster sf terra sp dplyr ggplot2 readr countrycode CoordinateCleaner spThin rnaturalearthdata
-    dismo ENMeval predicts adehabitatHR virtualspecies rJava jsonlite testthat withr lintr
+    raster sf terra sp dplyr readr countrycode CoordinateCleaner spThin rnaturalearthdata
+    dismo ENMeval predicts adehabitatHR rJava jsonlite testthat withr lintr rmarkdown knitr
   SDM_GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
 
 jobs:
