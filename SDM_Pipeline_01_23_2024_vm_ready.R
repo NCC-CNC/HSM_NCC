@@ -24,65 +24,41 @@ options(java.parameters = paste0("-Xmx", cfg$java_heap))
 gc()
 ######### START PIPELINE ######################
 
-# 0. Packages required -----------
-
-# rnaturalearthdata is not called directly; CoordinateCleaner's "countries" test needs it installed
-list.of.packages <- c("rJava", "raster", "ggplot2", "countrycode", "CoordinateCleaner", 'dismo', 'ENMeval', 'dplyr',
-                      'adehabitatHR', "sf", "spThin", "virtualspecies", "rnaturalearthdata")
-new.packages <- list.of.packages[!(list.of.packages %in% installed.packages()[,"Package"])]
-
-if(length(new.packages)) install.packages(new.packages)
-
-lapply(list.of.packages, library, character.only =TRUE) 
-
-system.file("java", package="dismo")
+# 0. Packages ----------
+# Fixed settings, output folders, raster options: R/setup.R. Packages must already be installed.
+source(file.path(repo_dir, "R", "setup.R"))
+load_pipeline_packages()
 
 # 1. Settings ----------
-
-# 1.1. Folders
-
-# repo_dir (set above) is captured before setwd() so the cleanup functions are sourced from the repo.
-
-# Inputs are read relative to the data folder (SDM_DATA_DIR)
+# Inputs are read relative to the data folder (SDM_DATA_DIR); setwd() goes away when the loop becomes
+# run_species() (step 4).
 setwd(cfg$data_dir)
 
 # All outputs go under one folder (SDM_OUTPUT_DIR). Never Results_2024 (sdm_config() refuses it).
 output_dir <- cfg$output_dir
-
-# 1.2. Creating output and temporary folders
-
-output_subdirs <- c("Continuous_Results", "Binary_Results", "Results_for_calculations",
-                    "Variable Importance", "RDS/Occs", "RDS/Model Predictions",
-                    "Model_stats/species", "Model_issues/species", "Run_metadata", "Profiling",
-                    "temp_HMs_to_REMOVE")
-for (d in output_subdirs) {
-  dir.create(file.path(output_dir, d), recursive = TRUE, showWarnings = FALSE)
-}
-
-temp_dir <- file.path(output_dir, "temp_HMs_to_REMOVE")
+temp_dir <- setup_run(cfg)
+settings <- pipeline_settings(cfg)
 
 # Random seed (env var SDM_SEED, default 2026). The seed is set again right before each random
 # step (thinning, background points, k-fold partitions, uncertainty refits). Step offsets in use:
 # 1 thinning, 3 background, 4 folds; 10*i + 2 background and 10*i + 3 folds for refit i. Retired
 # (kept unused so the other draws don't change): 2 and 10*i + 1 (2024 randomPoints call), 5 (random
-# collinear pick). One set.seed() per
-# species is not enough: raster names its temp files with sample(), so whenever it writes to disk
-# (which depends on free RAM) it uses up random numbers and shifts every later draw.
+# collinear pick). One set.seed() per species is not enough: raster names its temp files with
+# sample(), so whenever it writes to disk (which depends on free RAM) it uses up random numbers and
+# shifts every later draw.
 run_seed <- cfg$seed
 
 # Background points are sampled uniformly from study-area cells where every predictor has a value,
-# for the main model and the uncertainty refits (the 2024 run sampled over the bounding box; see
-# docs/experiments/background_sampling.md).
-# Background point count (env var SDM_BG_COUNT): a positive whole number, default 25000, capped at
-# the number of valid cells.
-# A fixed count: map stability depended on the number of points, not on study-area size, and it
-# keeps uncertainty layers comparable across species. See docs/experiments/background_count.md
+# for the main model and the uncertainty refits (see docs/experiments/background_sampling.md).
+# Count: SDM_BG_COUNT (default 25000), capped at the number of valid cells; a fixed count keeps map
+# stability and uncertainty layers comparable across species (docs/experiments/background_count.md).
 bg_count <- cfg$bg_count
-# Uncertainty refits draw at most this share of the valid cells. Without it, a study area with fewer
-# valid cells than bg_count gives every refit the same background (all cells), so the 3 refits are
-# identical and the uncertainty map is 0 everywhere (tested 2026-12-02 on Lomatium brandegeei).
-# The main model still uses all cells in that case. See docs/CHANGELOG.md.
-refit_bg_share <- 0.40
+refit_bg_share <- settings$refit_bg_share
+main_rm <- settings$main_rm
+n_refits <- settings$n_refits
+test_kfolds <- settings$test_kfolds
+wgs84 <- settings$crs_wgs84
+aeac <- settings$crs_aeac
 
 # Helpers: seed_step(), valid_predictor_cells(), sample_background(), select_noncollinear()
 source(file.path(repo_dir, "R", "sdm_helpers.R"))
@@ -90,23 +66,13 @@ source(file.path(repo_dir, "R", "sdm_helpers.R"))
 source(file.path(repo_dir, "R", "species_outputs.R"))
 # Timing and memory per section: section_profiler() writes Profiling/<species>_profile.csv
 source(file.path(repo_dir, "R", "profiling.R"))
-
-# 1.3. Setting temp directory
-# float64 temp files: raster's default (float32) rounds values whenever it works on disk instead of
-# in memory, which depends on free RAM, so results could differ between machines
-rasterOptions(tmpdir = temp_dir, datatype = "FLT8S")
+# Sections 2-3: prepare_occurrences(), build_study_area()
+source(file.path(repo_dir, "R", "occurrences.R"))
+source(file.path(repo_dir, "R", "study_area.R"))
 
 # Plots from the loop go to <output_dir>/Rplots.pdf instead of the data folder (the working
 # directory), which should stay input-only. Only when not interactive: RStudio keeps its own device.
 if (!interactive()) options(device = function(...) grDevices::pdf(file.path(output_dir, "Rplots.pdf"), ...))
-
-# 1.4. Test mode (SDM_TEST_MODE=true): fewer models and repetitions for a fast check. Cleaning rules,
-# selection criteria and thresholds are the same; background count comes from config (500).
-main_rm <- if (cfg$test_mode) c(1) else c(0.5, 1, 2)  # rm grid changed from c(0.05, 0.5, 1) in 2026
-n_refits <- if (cfg$test_mode) 2 else 3               # uncertainty refits
-test_kfolds <- 3                                      # random k-fold folds in test mode (default 5)
-
-# species_to_run was chosen at the top of the script (R/species_selection.R)
 
 # Sections 0-1 run once per R process; their time goes in the first profiled species' file
 setup_seconds <- as.numeric(difftime(Sys.time(), script_start, units = "secs"))
@@ -122,9 +88,7 @@ for (i in species_to_run){
     }
     clear_species_outcome(output_dir, i)
   }
-  
-  # set start time 
-  
+
   start_time <- Sys.time()
 
   # Step 3 profiling: one row per section in Profiling/<species>_profile.csv (see R/profiling.R)
@@ -132,146 +96,22 @@ for (i in species_to_run){
                            setup_seconds = setup_seconds)
   setup_seconds <- NULL  # setup is reported once per R process
 
-  # version.string R version 
-  R.Version()
-  
-  # 1.4. Setting Projection to preserve area for all files 
-  
-  # Lon-Lat 
-  wgs84 <- "+proj=longlat +datum=WGS84 +no_defs"
-  
-  # Albers Equal Area Conic
-  #[See:](https://spatialreference.org/ref/esri/102001/proj4/) 
-  aeac="+proj=aea +lat_1=50 +lat_2=70 +lat_0=40 +lon_0=-96 +x_0=0 +y_0=0 +ellps=GRS80 +datum=NAD83 +units=m +no_defs"
-  
-  # Sourcing species cleanup functions 
-  
-  # Kept inside the loop as in 2024: it also redefines wgs84 (adds +towgs84)
-  source(file.path(repo_dir, "HSM_species_cleanup_functions.R"))
-  
-  # 2.Occurrences ------------
-  
-  # 2.1. Loading data from GBIF (https://www.gbif.org/)
-
+  # 2. Occurrences ------------
   myspecies <- i
-  species_rangemap <- read.csv("./Data/species_list/updated_species_list_taxonomy.csv")
-  myspecies_rangemap <- species_rangemap[species_rangemap$Sci_Name == myspecies, ]
-  
-  sp <- export_gbif_data(myspecies)
-  
-  if(is.null(sp)){
-    write_issue(output_dir, myspecies, count = "NULL", issue = "No species data on GBIF", stage = "GBIF export")
+  species_info <- read_species_info(cfg$data_dir, myspecies)
+  occ <- tryCatch(prepare_occurrences(myspecies, species_info, cfg$data_dir, settings, run_seed),
+                  species_issue = function(e) e)
+  if (inherits(occ, "species_issue")) {
+    write_issue(output_dir, myspecies, count = occ$count, issue = occ$issue, stage = occ$stage)
     next
   }
-  
-  if (nrow(sp) < 5){
-    write_issue(output_dir, myspecies, count = nrow(sp), issue = "Less than 5 observations - unable to run", stage = "GBIF export")
-    next
-  }
-  prof$mark("2.1 Load occurrences")
+  obs_thin <- occ$thinned
+  mode_year <- occ$mode_year
+  land_year <- occ$land_year
+  prof$mark("2 Occurrences")
 
-  # 2.2. plotting uncleaned data 
-  
-  plot_gbif_data(sp)
-  
-  # 2.3. clean data 
-  
-  cl_species <- clean_gbif_data(sp)
-  
-  # sub step for birds select breeding coordinates 
-  if (myspecies_rangemap$TAX_GROUP == "Birds"){ 
-    cl_species <- cl_species %>% 
-      filter(month %in% (4:8))
-  }
-  
-  if (nrow(cl_species) < 5){
-    write_issue(output_dir, myspecies, count = nrow(cl_species), issue = "Less than 5 observations - unable to run", stage = "Cleanup of species data")
-    next
-  }
-  
-  plot_gbif_data(cl_species)
-  
-  # get mode of observation year 
-  
-  getmode <- function(v) {
-    uniqv <- unique(v)
-    uniqv[which.max(tabulate(match(v, uniqv)))]
-  }
-  
-  mode_year <- getmode(cl_species$year)
-  
-  if (mode_year < 1992){ 
-    land_year <- 1992 
-  } else if (mode_year > 2022){
-    land_year <- 2022
-  } else {
-    land_year <- mode_year
-  }
-  prof$mark("2.2-2.3 Clean occurrences")
-
-  # 2.4. Spatial thinning
-  
-  seed_step(run_seed, 1)
-  obs_thin <- thin_data(cl_species)
-  gc()
-  
-  if (nrow(obs_thin) < 5){
-    write_issue(output_dir, myspecies, count = nrow(obs_thin), issue = "Less than 5 observations - unable to run", stage = "Thinning of species data")
-    next
-  }
-  
-  # 2.5. spatial points 
-  
-  Obs_gbif_data_sp <- convert_spatial_points(obs_thin)
-  
-  Obs_gbif_data_sp
-  prof$mark("2.4-2.5 Thin occurrences")
-
-  # 3. Area of study -------------
-  
-  # Creating box extent to download predictors
-  
-  # Several options here:
-  # Geographic range: not for many species
-  # Minimum convex polygon (MVP) with buffer
-  
-  # We will implement two options; (i) if range map exist read .shp file;
-  #                               (ii) if not create MCP with buffer     
-  
-  # 3.1. Loading species list table
-  
-  if(myspecies_rangemap$Range == "Yes"){
-    
-    # 3.2. Range map
-    
-    # Box extent
-    box_extent_analysis <- st_read(paste0("./Data/ECCC_Polygons/",myspecies, ".shp"))
-    
-    box_extent_analysis_bf <- box_extent_analysis %>% 
-      st_as_sf() %>%
-      st_transform(crs = wgs84)
-    
-    # Transform for plotting
-    box_extent_analysis_bf_aeac <- st_as_sf(box_extent_analysis_bf)%>%
-      st_transform(aeac)
-    
-  }else{
-    
-    # 3.3 MinImum convex polygon (mcp) with buffer  
-    
-    # Box extent
-    box_extent_analysis <- mcp(Obs_gbif_data_sp, percent = 100)%>%
-      st_as_sf()%>%
-      st_transform(crs=aeac)
-    
-    # Buffering box extent
-    box_extent_analysis_bf <-  st_buffer(box_extent_analysis, dist =  100000)%>%
-      st_transform(crs=wgs84)
-    
-    # Transform for plotting
-    box_extent_analysis_bf_aeac <- st_as_sf(box_extent_analysis_bf)%>%
-      st_transform(aeac)
-  }
+  # 3. Study area -------------
+  box_extent_analysis_bf <- build_study_area(myspecies, species_info, occ$points_sp, cfg$data_dir, settings)
   prof$mark("3 Study area")
 
   # 4. Predictors ------------
@@ -614,7 +454,7 @@ for (i in species_to_run){
   
   noncollinear_predictors[[2]]
   
-  rm(predictors, box_extent_analysis, box_extent_analysis_bf_aeac)
+  rm(predictors)
   prof$mark("4.7 Collinearity")
 
   # 5. Creating background points ----------

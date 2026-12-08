@@ -1,9 +1,12 @@
 linters: linters_with_defaults(
-    line_length_linter(120)
+    line_length_linter(120),
+    # Off: the R/ files are sourced, not a package, so this check can't see functions defined in another
+    # R/ file (or dplyr's .data pronoun) and flags every cross-file call. The unit tests catch real
+    # undefined names.
+    object_usage_linter = NULL
   )
 exclusions: list(
     "SDM_Pipeline_01_23_2024_vm_ready.R",
-    "HSM_species_cleanup_functions.R",
     "gbif_backbone_species_pull.R",
     "HSM_example.Rmd",
     "tests/fixtures",

@@ -1,8 +1,5 @@
-# Occurrence cleaning, thinning and conversion (HSM_species_cleanup_functions.R).
+# Occurrence cleaning, thinning and conversion (R/occurrences.R).
 # All coordinates here are made up: a small grid in an empty part of northern Manitoba.
-invisible(capture.output(suppressMessages(suppressWarnings(
-  source(file.path(repo_root, "HSM_species_cleanup_functions.R"))
-))))
 
 fake_records <- function(n) {
   data.frame(

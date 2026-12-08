@@ -12,7 +12,8 @@
 
 source(file.path("R", "config.R"))
 source(file.path("R", "sdm_helpers.R"))
-source("HSM_species_cleanup_functions.R")  # clean_gbif_data(), thin_data(); loads raster, dplyr, readr
+source(file.path("R", "setup.R"))
+source(file.path("R", "occurrences.R"))  # clean_gbif_data(), thin_data()
 suppressPackageStartupMessages({
   library(sf)
   library(adehabitatHR)

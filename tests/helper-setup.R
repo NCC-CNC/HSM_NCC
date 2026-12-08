@@ -1,6 +1,9 @@
 # Loaded by testthat before the tests. testthat runs with the working directory set to tests/.
 repo_root <- normalizePath("..", winslash = "/")
 source(file.path(repo_root, "R", "config.R"))
+source(file.path(repo_root, "R", "setup.R"))
+source(file.path(repo_root, "R", "occurrences.R"))
+source(file.path(repo_root, "R", "study_area.R"))
 source(file.path(repo_root, "R", "sdm_helpers.R"))
 source(file.path(repo_root, "R", "species_selection.R"))
 source(file.path(repo_root, "R", "species_outputs.R"))

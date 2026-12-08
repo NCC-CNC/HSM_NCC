@@ -70,3 +70,11 @@ combine_species_files <- function(output_dir) {
   }
   counts
 }
+
+# Signals that a species can't be modelled (too few points at some stage). run_species() catches this
+# condition class and writes the issues file; any other error is a real failure.
+species_issue <- function(count, issue, stage) {
+  stop(structure(class = c("species_issue", "error", "condition"),
+                 list(message = paste0(stage, ": ", issue, " (", count, ")"), call = NULL,
+                      count = count, issue = issue, stage = stage)))
+}
