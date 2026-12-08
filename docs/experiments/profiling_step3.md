@@ -62,6 +62,8 @@ does not change results. No `OutOfMemoryError` or `OpenBLAS error` in any log.
 
 ## Candidates for step 5 (none changes the methods; each must pass the smoke test unchanged)
 
+These are roadmap items 5.1–5.5 in CLAUDE.md.
+
 | Candidate | Expected gain | Notes |
 |---|---|---|
 | Fit and evaluate the 15 candidate models without predicting each over the study area (ENMeval with point values only), then predict only the selected model | Largest: possibly most of section 8 for large species, plus R memory | Must keep exactly what ENMeval does now with the raster (drops points with NA predictors and same-cell duplicates; same partitions), so outputs stay identical. Confirm finding 2 first with a timing test. |

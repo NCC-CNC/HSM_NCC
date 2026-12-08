@@ -18,11 +18,16 @@ Roadmap (tick off as completed):
 2. [x] Species chosen by index/argument instead of hardcoded vector; skip completed species; CI on pull requests
 3. [x] Profile: timing logs per numbered section; report where time and memory go (docs/experiments/profiling_step3.md)
 4. [ ] Refactor: split the main loop into functions, one per section (see Code quality goals). Outputs must be identical.
-5. [ ] Speed up the slowest sections found in step 3. raster → terra only if I approve it separately.
+5. [ ] Speed up the slowest sections found in step 3 (docs/experiments/profiling_step3.md). Each item must pass the smoke test unchanged; report before/after timings on Vireo philadelphicus. raster → terra only if I approve it separately.
+   - [ ] 5.1 Main model and refits: run ENMevaluate on point values (no raster), then predict only the selected model (and each refit) once. Reproduce ENMeval exactly: drop same-cell duplicates, then NA points; clamp the layers with `ENMeval::clamp.vars()` to the occurrence (before NA removal) and background ranges and predict with MaxEnt's clamping off. Removes ENMeval's 30 full-extent predictions in the main model (cloglog maps and raw maps for AICc; AICc is not used). Tested on Vireo philadelphicus: main model 126.6 → 26.3 min, refit 3.8 → 2.7 min, memory about half, maps and statistics identical (docs/experiments/finding2_timing.md).
+   - [ ] 5.2 fPAR: read each file once for all three bands and crop before averaging, instead of reading every file three times (fPAR was the slowest predictor step: 10 min and 11 GB of temp files for Salix arctica).
+   - [ ] 5.3 Uncertainty CV and projections (sections 10.3, 11, 12.1–12.2) with terra instead of raster (~15–20 min for the largest species). Needs my approval first (raster → terra).
+   - [ ] 5.4 Collinearity check memory (37 GB peak for Salix arctica): same correlations computed in blocks, only if the step 8 machine size needs it. No sampling of cells (that would change results).
+   - [ ] 5.5 Re-profile Lepus europaeus, Vireo philadelphicus and Salix arctica; update the profiling report and the Batch machine size / disk notes.
 5b. [ ] Methods step: implement the decided methods changes (see Open methods questions: binary threshold, NA removal for all species, same-cell duplicates), decide the remaining open questions, and fix the known bugs that change outputs or labels (BIOCLIM names, model-selection ties, NA AUC/OR). Rebuild the smoke-test reference once, saying why; log everything in docs/CHANGELOG.md.
 6. [ ] Dockerfile + renv; CI builds image and pushes to Artifact Registry tagged with commit SHA
 7. [ ] Predictor prep script: review each source for newer versions (landcover after 2022, DHI/fPAR, WorldClim); build the first versioned set as aligned COGs in GCS with manifest.csv
-8. [ ] Batch job config + submit script; copy predictors to local disk per task
+8. [ ] Batch job config + submit script; copy predictors to local disk per task. Size machines from the step 3/5 profiles: memory grows with study-area cells (Salix arctica 53 GB before step 5), and raster temp files need up to ~12 GB of local disk per task.
 9. [ ] Checkpointing, then Spot VMs
 
 Current step: 4
