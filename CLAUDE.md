@@ -17,7 +17,7 @@ Roadmap (tick off as completed):
 1. [x] TEST_MODE flag + testthat unit tests + smoke test with fixed seed and reference outputs
 2. [x] Species chosen by index/argument instead of hardcoded vector; skip completed species; CI on pull requests
 3. [x] Profile: timing logs per numbered section; report where time and memory go (docs/experiments/profiling_step3.md)
-4. [ ] Refactor: split the main loop into functions, one per section (see Code quality goals). Outputs must be identical.
+4. [x] Refactor: split the main loop into functions, one per section (see Code quality goals). Outputs must be identical. Done 2026-12-08: `run_species()` in R/run_species.R, main script `run_pipeline.R` (see Pipeline architecture).
 5. [ ] Speed up the slowest sections found in step 3 (docs/experiments/profiling_step3.md). Each item must pass the smoke test unchanged; report before/after timings on Vireo philadelphicus. raster → terra only if I approve it separately.
    - [ ] 5.1 Main model and refits: run ENMevaluate on point values (no raster), then predict only the selected model (and each refit) once. Reproduce ENMeval exactly: drop same-cell duplicates, then NA points; clamp the layers with `ENMeval::clamp.vars()` to the occurrence (before NA removal) and background ranges and predict with MaxEnt's clamping off. Removes ENMeval's 30 full-extent predictions in the main model (cloglog maps and raw maps for AICc; AICc is not used). Tested on Vireo philadelphicus: main model 126.6 → 26.3 min, refit 3.8 → 2.7 min, memory about half, maps and statistics identical (docs/experiments/finding2_timing.md).
    - [ ] 5.2 fPAR: read each file once for all three bands and crop before averaging, instead of reading every file three times (fPAR was the slowest predictor step: 10 min and 11 GB of temp files for Salix arctica).
@@ -30,7 +30,7 @@ Roadmap (tick off as completed):
 8. [ ] Batch job config + submit script; copy predictors to local disk per task. Size machines from the step 3/5 profiles: memory grows with study-area cells (Salix arctica 53 GB before step 5), and raster temp files need up to ~12 GB of local disk per task.
 9. [ ] Checkpointing, then Spot VMs
 
-Current step: 4
+Current step: 5
 
 ## Working rules
 
@@ -92,7 +92,7 @@ More efficient:
 ## Paths and configuration (migration target)
 
 Done in step 1: `R/config.R` (`sdm_config()`) reads `SDM_DATA_DIR`, `SDM_OUTPUT_DIR`, `SDM_SEED`, `SDM_BG_COUNT`, `SDM_JAVA_HEAP` and `SDM_TEST_MODE`. The code has no drive letters (input paths are relative to the data dir), and each species writes `Run_metadata/<species>_run_metadata.json`. Still to do:
-- `SDM_PREDICTOR_VERSION`; the `setwd(data_dir)` goes away in the step 4 refactor. Linux paths are case-sensitive.
+- `SDM_PREDICTOR_VERSION`; Linux paths are case-sensitive.
 - Inputs (species table, occurrences, predictors, range maps) live under the data dir; all outputs under the output dir.
 - Done in step 2: each species writes its own results or issues file (`Model_stats/species/`, `Model_issues/species/`); `combine_outputs.R` combines them. Parallel tasks never append to a shared file.
 - `run_metadata.json` still lacks: image tag, predictor version, GBIF DOI. In a container without `.git`, set `SDM_GIT_COMMIT`.
@@ -102,10 +102,10 @@ Done in step 1: `R/config.R` (`sdm_config()`) reads `SDM_DATA_DIR`, `SDM_OUTPUT_
 Run in PowerShell from the repo root (testthat 3.3.2):
 - Unit tests, about 1 min: `& "C:\Program Files\R\R-4.6.2\bin\Rscript.exe" -e "testthat::test_dir('tests')"`
 - Unit tests plus the smoke test, about 3 min: `$env:SDM_RUN_SMOKE = "true"`, then the same command. Run the smoke test before saying a change to the pipeline is done.
-- Lint (lintr 3.4.0, config in `.lintr`), about 30 s: `& "C:\Program Files\R\R-4.6.2\bin\Rscript.exe" -e "lintr::lint_dir('.')"`. Must report no lints. It checks `R/`, `tests/` and new scripts; the pipeline script, cleanup functions, `gbif_backbone_species_pull.R` and `HSM_example.Rmd` are excluded until step 4 moves their code into `R/` (then remove them from `.lintr`). Line length 120. Use `# nolint: <linter>.` only with a reason.
+- Lint (lintr 3.4.0, config in `.lintr`), about 30 s: `& "C:\Program Files\R\R-4.6.2\bin\Rscript.exe" -e "lintr::lint_dir('.')"`. Must report no lints. It checks everything except `gbif_backbone_species_pull.R` (a one-off that needs a GBIF login to test) and the test fixtures. `object_usage_linter` is off: `R/` files are sourced, not a package, so it can't see functions defined in other files. Line length 120. Use `# nolint: <linter>.` only with a reason.
 
 What the tests cover:
-- Unit tests (`tests/test-*.R`, synthetic data and made-up coordinates): `sdm_config`, `seed_step`, `valid_predictor_cells`, `sample_background`, `select_noncollinear`, `clean_gbif_data`, `thin_data`, `convert_spatial_points`, species selection (`parse_cli_args`, `read_species_list`, `select_species`) and the per-species outcome files (`write_issue`, `write_species_results`, `species_completed`, `combine_species_files`) and profiling (`section_profiler`, `read_profiles`, `summarize_profile`). The inline rules (quality label, feature/partition bands, threshold, landcover-year clamp, refit cap) get tests in step 4, when they become functions.
+- Unit tests (`tests/test-*.R`, synthetic data and made-up coordinates): `sdm_config`, `seed_step`, `valid_predictor_cells`, `sample_background`, `select_noncollinear`, `clean_gbif_data`, `thin_data`, `convert_spatial_points`, species selection (`parse_cli_args`, `read_species_list`, `select_species`) and the per-species outcome files (`write_issue`, `write_species_results`, `species_completed`, `combine_species_files`) and profiling (`section_profiler`, `read_profiles`, `summarize_profile`). Since step 4 also the section rules: `mode_year`, `landcover_year`, `filter_birds`, `prepare_occurrences` issues, `build_study_area` (MCP), `bioclim_layer_names` (2024 bug pinned), `stack_predictors`, `read_landcover`, `model_settings` (every band edge), `select_best_model`, `remove_na_occurrences`, `refit_background_count`, `quality_label`, `binarize`, `threshold_10p`, `results_row` and `run_species` outcomes (error file, issue, skip, temp cleanup).
 - Smoke test (`tests/test-smoke.R`, helpers in `tests/helper-smoke.R`): runs the pipeline per fixture species in a separate `Rscript` process (test mode, seed 2026, output to a temp folder), one at a time. It fails on a non-zero exit or `OutOfMemoryError`/`OpenBLAS error` in the log. It also checks that the species wrote its results file and that a second run in the same output folder skips it (no ENMevaluate). It compares with `tests/reference/<species>/`:
   - Exact: kept predictors, selected fc/rm, point and background counts, partitions/folds, quality label, binary rasters, NA masks, variable-importance order.
   - AUC/OR/threshold: within 1e-6. Continuous/uncertainty rasters: within 1e-5. Importance values: within 1e-4.
@@ -133,7 +133,7 @@ Paths and setup:
 - [x] Paths are hardcoded and switched by hand between local and VM. Now data and output dirs come from `SDM_DATA_DIR` / `SDM_OUTPUT_DIR` (step 1). Species are chosen by list file + index or argument (step 2). The predictor version is still open, see Paths and configuration.
 - [x] Species table moved from `C:/Results_RDS/` to `Data/species_list/updated_species_list_taxonomy.csv` (the base `updated_species_list.csv` has no `TAX_GROUP`)
 - [x] Setup block: `Results/Variable Importance` is created before `Results/` exists; the `Model_issues` branch creates `Model_stats`; `RDS/Occs/` and `RDS/Model Predictions/` are never created (now one `dir.create(recursive = TRUE)` loop under `output_dir`)
-- [ ] Runtime package installs → renv/Docker. Unused packages removed in step 0 (WorldClimTiles, devtools, usethis, rgbif, geodata, ecospat, spatialEco, rasterVis); function resolution checked to be unchanged.
+- [ ] Runtime package installs → renv/Docker. Step 4: the pipeline no longer installs anything at run time (`load_pipeline_packages()` stops if a package is missing) and attaches nothing (every call is `package::function`, checked with codetools). Unused packages removed in step 0 (WorldClimTiles, devtools, usethis, rgbif, geodata, ecospat, spatialEco, rasterVis) and step 4 (virtualspecies, ggplot2).
 - [ ] Occurrence files don't match the species table: 2,015 of 4,889 table names have no file in `Data/2026_01_21_CA_GBIF_List/` (509 are ssp./var. names), while 653 files have names not in the table. Only 2,241 species currently reach modelling. Name matching to check before the full run.
 - [ ] Some `Sci_Name` values (3) are latin1 with a non-breaking space (e.g. the *Anser* geese), so their occurrence files are not found.
 - [ ] 523 species have `TAX_GROUP` = NA, so `if (myspecies_rangemap$TAX_GROUP == "Birds")` (section 2.3) stops with an error instead of skipping the birds filter. If any of them are birds, they would miss the months 4–8 filter.
@@ -176,20 +176,20 @@ Robustness:
   - No selection: error in normal mode; in test mode, every species in the data dir's species table (the smoke test relies on this).
   - Lists: UTF-8, one name per line, `#` comments and blank lines skipped, duplicates refused. Relative paths are read from the repo root. Committed lists in `config/species_lists/`: `dev.txt` (Lepus europaeus) and `test_2024.txt` (the 2024 test species minus Salix brachycarpa, which is `NSC_SAR`). Never commit lists with sensitive species.
 - Settings are env vars, read by `sdm_config()` in [R/config.R](R/config.R). An empty value counts as unset.
-  - `SDM_DATA_DIR`: default `C:/HSM_NCC`; the script `setwd()`s there.
+  - `SDM_DATA_DIR`: default `C:/HSM_NCC`; every input path is built from it (no `setwd()`).
   - `SDM_OUTPUT_DIR`: default `C:/HSM_dev_outputs`; required in test mode.
   - `SDM_SEED`, `SDM_BG_COUNT`, `SDM_JAVA_HEAP`: default `64g`.
   - `SDM_TEST_MODE`: see Testing.
   - `SDM_OVERWRITE`: `true` reruns species that already have a results or issues file (same as `--overwrite`).
   - Example in PowerShell: `$env:SDM_OUTPUT_DIR = "C:/HSM_dev_outputs/run1"`.
-- Helper functions are in [R/sdm_helpers.R](R/sdm_helpers.R).
+- Functions per section: see Pipeline architecture below.
 - Profiling (step 3, [R/profiling.R](R/profiling.R)): `prof$mark("<section>")` after each numbered section appends a row to `Profiling/<species>_profile.csv` and prints a `[profile]` log line. It only reads counters (no effect on outputs or random draws). Process memory comes from `/proc/self/status` on Linux and the `ps` package on Windows; Java heap is NA until MaxEnt starts Java. Summary: `Rscript profile_summary.R`.
 - Background sampling: always uniform over study-area cells with all predictors non-NA, for the main model and the uncertainty refits. Refits draw at most 40% of the valid cells (`refit_bg_share`, a constant near the top of the script). The log prints the valid-cell, main and refit counts per species. The 2024 bounding-box option (`SDM_BG_METHOD=bbox`) was removed on 2026-12-02. Comparison: [docs/experiments/background_sampling.md](docs/experiments/background_sampling.md).
 - Background count: env var `SDM_BG_COUNT` = a positive whole number (default `25000`, capped at the valid cells with `study_area`). PowerShell: `$env:SDM_BG_COUNT = "50000"`. The 2024 proportional rule was removed from the code on 2026-12-02 (described in docs/CHANGELOG.md). Test: [docs/experiments/background_count.md](docs/experiments/background_count.md).
 - Random seed: env var `SDM_SEED` (default `2026`). The pipeline re-seeds before each random step as `SDM_SEED + offset` (offsets 1, 3, 4 and 10i + 2, 10i + 3 for refit i; 2, 5 and 10i + 1 are retired but not renumbered), so seeds for replicate runs should be at least 60 apart (e.g. 2026, 3026). PowerShell: `$env:SDM_SEED = "3026"`.
 - ENMeval >= 2.0.5 runs maxent.jar through `predicts`: `maxent.jar` must be in `system.file("java", package = "predicts")`.
 - Java heap comes from `SDM_JAVA_HEAP` (default `64g`), set at the top of the script before `rJava`/`dismo` load. Restart R to change it.
-- [HSM_example.Rmd](HSM_example.Rmd) only knits after a pipeline iteration has run in the same session (it uses global objects such as `myspecies`, `best_model_prediction`, `uncertainty_p`).
+- [HSM_example.Rmd](HSM_example.Rmd): report for one modelled species from its saved outputs. Parameters `species` and `output_dir`, e.g. `rmarkdown::render("HSM_example.Rmd", params = list(species = "Lepus europaeus", output_dir = "C:/HSM_dev_outputs/run1"))` (HTML needs pandoc, included with RStudio). It maps occurrence points: only for non-sensitive species.
 - [gbif_backbone_species_pull.R](gbif_backbone_species_pull.R) is a one-off: matches species to the GBIF backbone, submits an `occ_download` (CA/US, uncertainty ≤1000 m, HUMAN_OBSERVATION/OCCURRENCE), and splits the result into one CSV per species.
 
 ## Filesystem layout (outside the repo)
@@ -216,22 +216,38 @@ On the old Linux VMs: data at `/home/sdm_ncc2023/Documents/HSM_NCC`, outputs at 
 
 ## Pipeline architecture ([run_pipeline.R](run_pipeline.R))
 
-Setup (sections 0–1) runs once, then one large `for (i in species_to_run)` loop. Use the numbered comment sections to navigate:
+`run_pipeline.R` reads config, chooses species, sets the Java heap, sources `R/`, checks packages (`load_pipeline_packages()`; nothing is attached, every call is `package::function`), runs `setup_run()` (sections 0–1), then calls `run_species(species, cfg, run)` for each species and exits non-zero if any species errored. Section numbers are kept in the code and in the profile rows.
 
-0. **Packages**: installs missing CRAN packages, always reinstalls `WorldClimTiles` from GitHub, loads all.
-1. **Settings**: `cfg <- sdm_config()` (before packages load, for the Java heap), `setwd(cfg$data_dir)`, creates result folders, sets raster tmpdir, test-mode settings (1.4). Projections: `wgs84`; `aeac` = Canada Albers (ESRI:102001).
-2. **Occurrences**: reads the species table and species CSV, `clean_gbif_data()` (CoordinateCleaner, uncertainty ≤1 km, basis-of-record, individualCount). Birds limited to months 4–8. Landcover year = mode of observation years, clamped to 1992–2022. `thin_data()` thins to 1 km.
-3. **Study area**: ECCC range map if `Range == "Yes"`, otherwise a 100% MCP buffered 100 km.
-4. **Predictors**: cropped, masked and resampled (nearest neighbour) to the VRM layer: topography (4.1), 19 BIOCLIM (4.2), fPAR bands 1–3 (4.3), lakes (4.4), 8 landcover classes for `land_year` (4.5). Stacked, dropping fPAR/landcover layers with max 0 (4.6). `select_noncollinear()` at 0.70 (4.7): the same groups as `virtualspecies::removeCollinearity`, keeping from each group the variable with the lowest mean |r| with variables outside the group (2024: random pick).
-5. **Background count**: fixed 25,000 (`SDM_BG_COUNT`), capped at the valid cells in section 7. (2024 rule, removed: 40% / 20% / 5% / 0.1% of study-area cells by size class; see docs/CHANGELOG.md.)
-6. **NA removal**: if ≤50 points, drops points with NA predictors. (The 2024 unused KDE bias layer was removed.)
-7. **Background points**: sampled uniformly, without replacement, from cells where all predictors are non-NA (2024: over the KDE raster's bounding box). Not weighted for sampling effort (see Open methods questions).
-8. **Model**: `ENMevaluate` (`maxent.jar`, `doClamp = TRUE`, `parallel = FALSE`, rm `c(0.5, 1, 2)`; was `c(0.05, 0.5, 1)` in 2024). Feature classes and partitions by thinned points: ≤10 `L`; 11–15 `L, Q, LQ`; 16–25 `L, Q, H, LQ, QH` (all jackknife); 26–80 `L, Q, H, LQ, QH`; >80 `Q, H, LQ, LQP, QPT` (random k-fold). Partitions are passed as `partitions = meth`, so ENMeval's default random k-fold has 5 folds (as in 2024), not 10. Best model: lowest `or.10p.avg`, ties by highest `auc.val.avg`. Variable importance written to CSV.
-9. **Predictions**: cloglog prediction of the best model.
-10. **Uncertainty**: 3 refits with resampled background (`fc = "L"`, `rm = 1`, block partitions); CV across predictions. Refit background = the main count, but at most `refit_bg_share` (40%) of valid cells, so refits differ even when the main model uses every cell.
-11. **Projection**: continuous and uncertainty to Albers at 1000 m (bilinear).
-12. **Threshold and outputs**: binary from the 10th-percentile training-presence value. Writes RDS, rasters (national grid CRS and Albers), `run_metadata.json` (12.3) and, last (12.4), the one-row results file `Model_stats/species/<species>.csv` (landcover years, point count, run time, AUC, OR, quality label: AUC ≥ 0.75 informative; OR ≤ 0.25 normal, 0.25–0.5 some concern, > 0.5 high concern).
+| Section | Function(s) | File |
+|---|---|---|
+| 0–1 Packages, settings, output folders, raster tmpdir/FLT8S | `load_pipeline_packages()`, `pipeline_settings(cfg)`, `setup_run(cfg)` | [R/setup.R](R/setup.R) |
+| Species loop body, outcomes, profiling marks | `run_species()`, `model_species()` | [R/run_species.R](R/run_species.R) |
+| 2 Occurrences | `read_species_info()`, `prepare_occurrences()`: `read_occurrences()`, `clean_gbif_data()`, `filter_birds()`, `mode_year()`, `landcover_year()`, `thin_data()`, `convert_spatial_points()` | [R/occurrences.R](R/occurrences.R) |
+| 3 Study area | `build_study_area()` | [R/study_area.R](R/study_area.R) |
+| 4 Predictors | `prepare_predictors()`: `read_topography()`, `read_bioclim()`, `read_fpar()`, `read_lakes()`, `read_landcover()`, `stack_predictors()`, `select_noncollinear()` | [R/predictors.R](R/predictors.R), [R/sdm_helpers.R](R/sdm_helpers.R) |
+| 5–7 NA removal, occurrence table, background | `remove_na_occurrences()`, `occurrence_table()`, `valid_predictor_cells()`, `main_background()` / `sample_background()` | [R/model.R](R/model.R), [R/sdm_helpers.R](R/sdm_helpers.R) |
+| 8–9 Main model, selection, importance, prediction | `model_settings()`, `fit_main_model()`, `select_best_model()`, `variable_importance()`, `predict_best_model()` | [R/model.R](R/model.R) |
+| 10 Uncertainty | `refit_background_count()`, `estimate_uncertainty()` | [R/uncertainty.R](R/uncertainty.R) |
+| 11–12 Threshold, projections, outputs | `write_species_rds()`, `threshold_10p()`, `binarize()`, `binary_map()`, `project_outputs()`, `write_output_rasters()`, `quality_label()`, `results_row()`, `write_run_metadata()` | [R/outputs.R](R/outputs.R) |
+| Outcome files | `write_issue()`, `write_species_results()`, `species_issue()`, `write_species_error()`, `species_completed()`, `combine_species_files()` | [R/species_outputs.R](R/species_outputs.R) |
 
-**Failure handling:** no `tryCatch`. If a species has no data or <5 points after export, cleaning, thinning or NA removal, `write_issue()` writes `(species, date, count, issue, stage)` to `Model_issues/species/<species>.csv` and the loop calls `next`. Any other error stops the run with a non-zero exit (Batch can retry the task).
+What each section does:
 
-**Completed species are skipped:** at the start of each species the loop checks for a results or issues file and skips the species if one exists (`Skipping <species>: already completed`). The results file is written after every other output, so it means the species finished. `--overwrite` / `SDM_OVERWRITE=true` removes the old file and reruns. After the runs, `Rscript combine_outputs.R` (same `SDM_OUTPUT_DIR`) rebuilds the two combined CSVs, sorted by species; it can be rerun at any time.
+2. **Occurrences**: the species table row and species CSV; `clean_gbif_data()` (CoordinateCleaner, uncertainty ≤1 km, basis-of-record, individualCount). Birds limited to months 4–8. Landcover year = mode of observation years, clamped to 1992–2022. Thinned to 1 km (seed step 1).
+3. **Study area**: ECCC range map if `Range == "Yes"`, otherwise a 100% MCP buffered 100 km (in Albers), returned in lon-lat (`crs_wgs84`, the `+towgs84` string the 2024 run used).
+4. **Predictors** on the VRM grid. Order of operations per group (kept from 2024; it decides edge cells): VRM crop → mask; other topography, fPAR, lakes crop → resample (ngb) → mask; BIOCLIM crop → mask → resample; landcover crop → mask. Stack order: topography, lakes, fPAR b1–b3, BIOCLIM 1–19, landcover (bare, cropland, grassland, flooded, other, snow/ice, tree, urban); fPAR/landcover layers with max 0 dropped. `select_noncollinear()` at 0.70: same groups as `virtualspecies::removeCollinearity`, keeping from each group the variable with the lowest mean |r| with variables outside the group (2024: random pick). BIOCLIM names keep the 2024 bug (`bioclim_layer_names()`, fixed in 5b).
+5. **Background count**: fixed 25,000 (`SDM_BG_COUNT`), capped at the valid cells. (2024 rule, removed: 40% / 20% / 5% / 0.1% of study-area cells; see docs/CHANGELOG.md.)
+6. **NA removal**: if ≤50 points, drops points with NA predictors.
+7. **Background points**: uniform, without replacement, from cells where all predictors are non-NA (seed step 3). Not weighted for sampling effort.
+8. **Model**: `ENMevaluate` (`maxent.jar`, `doClamp = TRUE`, `parallel = FALSE`, rm `c(0.5, 1, 2)`; was `c(0.05, 0.5, 1)` in 2024; seed step 4). Feature classes and partitions by points: ≤10 `L`; 11–15 `L, Q, LQ`; 16–25 `L, Q, H, LQ, QH` (all jackknife); 26–80 `L, Q, H, LQ, QH`; >80 `Q, H, LQ, LQP, QPT` (random 5-fold, as in 2024). Best model: lowest `or.10p.avg`, ties by highest `auc.val.avg`. Variable importance written to CSV.
+9. **Prediction**: cloglog prediction of the best model.
+10. **Uncertainty**: 3 refits with resampled background (`fc = "L"`, `rm = 1`, block partitions; seed steps 10k + 2 and 10k + 3); CV across predictions. Refit background = the main count, but at most 40% of valid cells.
+11–12. **Threshold and outputs**: binary from the 10th-percentile training-presence value (`x <= threshold` → 0). Continuous/uncertainty (bilinear) and binary (ngb) projected at 1000 m to Albers and the national grid's CRS. Writes RDS, rasters, `run_metadata.json` and, last, the one-row results file `Model_stats/species/<species>.csv` (quality label: AUC ≥ 0.75 informative; OR ≤ 0.25 normal, 0.25–0.5 some concern, > 0.5 high concern).
+
+**How a species ends** (`run_species()` returns one of these):
+- `completed`: results file written last, so its existence means every output is there.
+- `issue`: a section signalled `species_issue()` (fewer than 5 points after export, cleaning, thinning or NA removal); `write_issue()` writes `Model_issues/species/<species>.csv`. Counts as complete.
+- `error`: any other error; `Model_errors/<species>.txt` (message, last finished section, commit; no coordinates). Not complete, so a rerun or Batch retry tries again; removed when the species later completes or writes an issue. The process exits non-zero at the end.
+- `skipped`: a results or issues file already exists (`Skipping <species>: already completed`); `--overwrite` / `SDM_OVERWRITE=true` removes it and reruns.
+
+Raster temp files are cleared every time `run_species()` exits. After the runs, `Rscript combine_outputs.R` (same `SDM_OUTPUT_DIR`) rebuilds the two combined CSVs; it can be rerun at any time.

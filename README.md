@@ -82,7 +82,7 @@ $rscript = "C:\Program Files\R\R-4.6.2\bin\Rscript.exe"
 
 Species lists are text files with one species name per line (`#` starts a comment); examples are in `config/species_lists/`. The index counts from 0, as Cloud Batch's `BATCH_TASK_INDEX` does. Instead of the arguments you can set `SDM_SPECIES_LIST` and `BATCH_TASK_INDEX`. With no species chosen the script stops, except in test mode.
 
-Each species writes one summary row: `Model_stats/species/<species>.csv` when it was modelled (written after all its other outputs), or `Model_issues/species/<species>.csv` when it was skipped for too little data. A species that already has one of these files is skipped on the next run, so an interrupted run can simply be started again; add `--overwrite` (or `SDM_OVERWRITE=true`) to rerun it. After the runs, combine the rows into `Model_stats/Reported_model_results.csv` and `Model_issues/Reported_model_issues.csv` (same columns as before):
+Each species writes one summary row: `Model_stats/species/<species>.csv` when it was modelled (written after all its other outputs), or `Model_issues/species/<species>.csv` when it was skipped for too little data. A species that already has one of these files is skipped on the next run, so an interrupted run can simply be started again; add `--overwrite` (or `SDM_OVERWRITE=true`) to rerun it. If a species fails with an unexpected error, the run writes `Model_errors/<species>.txt` (the error and the last section that finished), carries on with the next species and exits with a non-zero status; the species is not marked complete, so the next run tries it again. After the runs, combine the rows into `Model_stats/Reported_model_results.csv` and `Model_issues/Reported_model_issues.csv` (same columns as before):
 
 ```powershell
 & $rscript combine_outputs.R   # uses the same SDM_OUTPUT_DIR
@@ -95,6 +95,8 @@ Each species also writes `Profiling/<species>_profile.csv`: one row per numbered
 ```powershell
 & $rscript profile_summary.R   # uses the same SDM_OUTPUT_DIR; also writes Profiling/profile_summary.csv
 ```
+
+`run_pipeline.R` runs each species through `run_species()` ([R/run_species.R](R/run_species.R)), which calls one function per numbered section; the functions are in `R/`, grouped by section. [HSM_example.Rmd](HSM_example.Rmd) makes a short report for one modelled species from its saved outputs (parameters `species` and `output_dir`).
 
 Tests (testthat):
 

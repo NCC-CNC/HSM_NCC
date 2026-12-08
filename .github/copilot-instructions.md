@@ -19,12 +19,12 @@ This is a Species Distribution Modeling (SDM) pipeline for **Habitat Suitability
    - Minimum threshold: 5+ observations per species to proceed
    - Outputs: Cleaned spatial point layers (sp/sf objects)
 
-3. **Study Area Definition** ([run_pipeline.R](run_pipeline.R), lines ~240)
+3. **Study Area Definition** ([R/study_area.R](R/study_area.R))
    - Uses species range map shapefile (if available) OR creates Minimum Convex Polygon (MCP)
    - Buffers MCP by 10km; reprojects to WGS84 for predictor download
    - Stored in ECCC_Polygons directory or dynamically generated
 
-4. **Predictor Assembly** (lines ~260-450)
+4. **Predictor Assembly** ([R/predictors.R](R/predictors.R))
    - **Topographic**: VRM, Roughness, Eastness, Northness, Slope (EarthEnv)
    - **Climate**: 19 BIOCLIM variables (WorldClim 1970-2000, 30-second resolution)
    - **Productivity**: Dynamic Habitat Index (DHI) - 3 bands from fPAR satellite imagery
@@ -32,7 +32,7 @@ This is a Species Distribution Modeling (SDM) pipeline for **Habitat Suitability
    - **Lakes**: Calculated from HydroLakes v1 within 1000-pixel window
    - All predictors: cropped to study area, masked, resampled to 1km resolution
 
-5. **MaxEnt Modeling** (lines ~600+)
+5. **MaxEnt Modeling** ([R/model.R](R/model.R))
    - Feature selection by observation count: L, LQ, LQH, LQHP
    - Regularization multiplier (RM): 0.05, 0.50, 1.00 based on observation count
    - Partitioning: k-fold cross-validation (n>25) or jackknife (n<25)

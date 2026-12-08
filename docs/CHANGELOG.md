@@ -61,3 +61,11 @@
 - Each species writes `Profiling/<species>_profile.csv`: per numbered section, run time, peak R memory, Java heap in use, whole-process memory and raster temp-folder size. `profile_summary.R` prints a per-species table. Profiling only reads counters; the smoke test passes against the unchanged reference.
 - Profiled Lepus europaeus, Vireo philadelphicus and Salix arctica in full: see docs/experiments/profiling_step3.md.
 - Timing test for roadmap 5.1 (fit on point values, predict only the selected model): docs/experiments/finding2_timing.md. Not yet in the pipeline.
+
+### Step 4: functions per section (2026-12-08, no change to results)
+
+- The main loop is now `run_species()` calling one function per numbered section (`R/`); the main script is renamed `run_pipeline.R`. The cleanup functions file moved into `R/occurrences.R`. No `setwd()`, no plots, no packages attached (every call names its package; virtualspecies and ggplot2 dropped).
+- Unexpected errors are written to `Model_errors/<species>.txt` and the run exits non-zero; the species is not marked complete, so a retry reruns it. Temp files are cleared after every species, including failed ones.
+- Known bugs kept on purpose until step 5b (pinned by tests): BIOCLIM layer names, model-selection ties, NA AUC/OR, NA TAX_GROUP.
+- `HSM_example.Rmd` reads saved outputs (parameters `species`, `output_dir`).
+- Checked: smoke test against the unchanged reference after every commit; full Lepus europaeus run identical to the step 3 run (6 rasters, variable importance, results row, RDS prediction, metadata).
