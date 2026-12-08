@@ -75,15 +75,17 @@ model_species <- function(species, cfg, run, start_time, mark) {
 
   # 8. Main model, selection, variable importance
   model_set <- model_settings(nrow(occ_tab$occs_df), cfg$test_mode)
-  envs <- terra::rast(predictors)  # converted before seeding
-  model <- fit_main_model(occ_tab$occs_df, envs, bg, model_set, s$main_rm, cfg$test_mode, s$test_kfolds, seed)
+  envs <- terra::rast(predictors)
+  # Point values, not the raster: ENMeval then skips its full-extent predictions of every model (5.1)
+  values <- point_values(occ_tab$occs_df, bg, envs)
+  model <- fit_main_model(values, model_set, s$main_rm, cfg$test_mode, s$test_kfolds, seed)
   mark("8 Main model (ENMevaluate)")
   best <- select_best_model(ENMeval::eval.results(model))
   write_variable_importance(variable_importance(model, best), output_dir, species)
   mark("8.2 Model selection, importance")
 
   # 9. Prediction of the selected model
-  prediction <- predict_best_model(model, best)
+  prediction <- predict_best_model(model, best, envs, values$clamp_ref)
   mark("9 Predictions")
 
   # 10. Uncertainty

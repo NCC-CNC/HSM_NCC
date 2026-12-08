@@ -8,21 +8,24 @@ refit_background_count <- function(bg_count, n_valid_cells, share = 0.40) {
   min(bg_count, round(share * n_valid_cells))
 }
 
-# Seeds: background draw seed + 10k + 2, partitions seed + 10k + 3 for refit k (as in 2024).
-# mark(section) is called after each refit (profiling).
+# Each refit is fitted on point values and predicted once, clamped to its own points' range, exactly as
+# ENMevaluate does with a raster (point_values(), predict_clamped(); roadmap 5.1). ENMevaluate's default
+# doClamp = TRUE applies, as in 2024. Seeds: background draw seed + 10k + 2, partitions seed + 10k + 3 for
+# refit k (as in 2024). mark(section) is called after each refit (profiling).
 estimate_uncertainty <- function(occs_df, envs, predictors, valid_cells, n_bg, n_refits, seed,
                                  mark = function(section) NULL) {
-  models <- vector("list", n_refits)
+  predictions <- vector("list", n_refits)
   for (k in seq_len(n_refits)) {
     cat(paste0("Testing background points_model_", k), "\n")
     bg <- sample_background(n_bg, predictors, valid_cells, seed = seed, step = 10 * k + 2)
     colnames(bg) <- colnames(occs_df)
+    values <- point_values(occs_df, bg, envs)
     seed_step(seed, 10 * k + 3)
-    models[[k]] <- ENMeval::ENMevaluate(occs = occs_df, envs = envs, bg = bg, algorithm = "maxent.jar",
-                                        partitions = "block", tune.args = list(fc = "L", rm = 1),
-                                        parallel = FALSE, updateProgress = TRUE)
+    model <- ENMeval::ENMevaluate(occs = values$occs, bg = values$bg, algorithm = "maxent.jar",
+                                  partitions = "block", tune.args = list(fc = "L", rm = 1),
+                                  parallel = FALSE, updateProgress = TRUE)
+    predictions[[k]] <- predict_clamped(model@models[[1]], envs, values$clamp_ref)
     mark(paste("10 Uncertainty refit", k))
   }
-  predictions <- raster::stack(lapply(models, function(m) raster::raster(ENMeval::eval.predictions(m))))
-  raster::cv(predictions, na.rm = FALSE)
+  raster::cv(raster::stack(predictions), na.rm = FALSE)
 }

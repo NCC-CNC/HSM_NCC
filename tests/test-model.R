@@ -32,7 +32,7 @@ test_that("select_best_model takes the lowest omission rate, then the highest AU
 })
 
 test_that("remove_na_occurrences drops NA points for <= 50 points only, and signals too few", {
-  r <- make_layer(c(rep(NA, 200), rep(1, 200)))  # southern half NA
+  r <- make_layer(c(rep(NA, 200), rep(1, 200)))  # northern half NA (rows fill from north)
   pts <- data.frame(Longitude = rep(-100.5, 8), Latitude = c(55.1, 55.2, 55.3, 55.4, 55.6, 55.7, 55.8, 55.9))
   kept <- remove_na_occurrences(pts, r, min_points = 3)
   expect_equal(nrow(kept), 4)
@@ -49,4 +49,21 @@ test_that("occurrence_table returns sf points and a Longitude/Latitude table", {
   t <- occurrence_table(data.frame(Longitude = c(-100.5, -100.4), Latitude = c(55.3, 55.4)), crs_wgs84)
   expect_s3_class(t$occs, "sf")
   expect_equal(t$occs_df, data.frame(Longitude = c(-100.5, -100.4), Latitude = c(55.3, 55.4)))
+})
+
+test_that("point_values drops same-cell duplicates then NA points, and keeps NA rows in the clamp reference", {
+  a <- terra::rast(make_layer(c(seq_len(200), rep(NA, 200))))  # southern half NA in layer a (rows fill from north)
+  b <- terra::rast(make_layer(seq_len(400) * 10))
+  envs <- c(a, b)
+  names(envs) <- c("a", "b")
+  occs <- data.frame(Longitude = c(-100.52, -100.521, -100.32, -100.52),
+                     Latitude = c(55.92, 55.921, 55.82, 55.12))  # 2nd shares the 1st's cell; 4th has a = NA
+  bg <- matrix(c(-100.22, -100.62, 55.72, 55.22), ncol = 2, dimnames = list(NULL, c("Longitude", "Latitude")))
+  v <- point_values(occs, bg, envs)
+  expect_equal(nrow(v$occs), 2)                       # duplicate and NA point removed
+  expect_equal(names(v$occs), c("Longitude", "Latitude", "a", "b"))
+  expect_equal(nrow(v$bg), 1)                         # background point with a = NA removed
+  expect_equal(nrow(v$clamp_ref), 3 + 2)              # 3 occurrences after duplicate removal + 2 background
+  expect_true(anyNA(v$clamp_ref$a))
+  expect_equal(max(v$clamp_ref$b), max(terra::extract(envs, occs, ID = FALSE)$b))
 })
