@@ -78,3 +78,26 @@ species_issue <- function(count, issue, stage) {
                  list(message = paste0(stage, ": ", issue, " (", count, ")"), call = NULL,
                       count = count, issue = issue, stage = stage)))
 }
+
+# Unexpected errors: Model_errors/<species>.txt with the time, the last finished section, the commit and
+# the error message (no coordinates). Not an outcome file: the species is not complete, so a rerun or
+# Batch retry tries it again. Removed when the species later completes or writes an issue.
+species_error_file <- function(output_dir, species) {
+  file.path(output_dir, "Model_errors", paste0(species, ".txt"))
+}
+
+write_species_error <- function(output_dir, species, message, section, commit = NA_character_) {
+  path <- species_error_file(output_dir, species)
+  dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
+  writeLines(c(paste("species:", species),
+               paste("time:", format(Sys.time(), "%Y-%m-%d %H:%M:%S %Z")),
+               paste("last finished section:", section),
+               paste("commit:", commit),
+               paste("error:", substr(message, 1, 2000))), path)
+}
+
+clear_species_error <- function(output_dir, species) {
+  path <- species_error_file(output_dir, species)
+  if (file.exists(path)) file.remove(path)
+  invisible(NULL)
+}

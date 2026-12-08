@@ -1,5 +1,5 @@
-# Helper functions for the SDM pipeline (moved unchanged from SDM_Pipeline_01_23_2024_vm_ready.R,
-# except that the seed is now an argument instead of the global run_seed).
+# Helper functions for the SDM pipeline (moved from the 2024 pipeline script, except that the seed
+# is now an argument instead of the global run_seed).
 
 # Random seed for one pipeline step: set.seed(seed + step). The pipeline re-seeds right before each
 # random step because raster names its temp files with sample(), so whenever it writes to disk (which

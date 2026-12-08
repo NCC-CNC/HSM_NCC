@@ -141,20 +141,20 @@ Paths and setup:
 
 Bugs:
 - [ ] BIOCLIM layer names: every `names()` call assigns to `bioclim_1`, so bio_2–19 keep file names and bio_1 ends up "Precipitation of Coldest Quarter". bio_7 is mislabelled (should be Temperature Annual Range). Affects variable importance labels.
-- [ ] `write_rds()` needs `readr`, which isn't in the main package list. It works only because the cleanup file loads readr; make it explicit when refactoring.
+- [x] `write_rds()` needed `readr`, loaded only by the cleanup file. Now `readr::write_rds()` (step 4).
 - [x] No `set.seed()`: thinning, collinear variable choice (now rule-based, no seed), background sampling and k-fold partitions weren't reproducible. Now seeded per step from `SDM_SEED` (`seed_step()`). Checked on Lepus europaeus: same seed with raster in memory vs forced to disk gives identical models, binary maps, variable importance and AUC/OR; continuous/uncertainty differ only at float32 rounding (≤4e-6).
 - [x] RDS model predictions: `write_rds(best_model_prediction)` saved only a pointer when raster held the layer in a temp file, and the temp folder is emptied after each species, so the RDS couldn't be read later (on a VM: whenever raster works on disk, i.e. large species). Now `readAll()` first. Tested on Lepus europaeus with `todisk = TRUE`: in a fresh R session both RDS files load, and the binary map rebuilt from the RDS prediction matches the written binary raster.
 - [x] raster temp files defaulted to float32 (`FLT4S`), so results could differ slightly depending on whether raster worked in memory or on disk (seen: up to ~1e-4 in fPAR layers). Now `rasterOptions(datatype = "FLT8S")`; temp files are twice as large.
 - [ ] Optimal model selection returns several rows if `or.10p.avg` and `auc.val.avg` both tie; `[[optimal_model$tune.args]]` then fails.
 - [ ] `model_result` is undefined if AUC or OR is NA, which stops the run.
-- [ ] Inner uncertainty loop reuses `i`.
+- [x] Inner uncertainty loop reused `i` (fixed in step 4: `estimate_uncertainty()` has its own loop).
 
 Robustness:
-- [ ] No `tryCatch`: unexpected errors should be logged to the issues file and the task should exit non-zero so Batch can retry.
+- [x] No `tryCatch`: now `run_species()` writes unexpected errors to `Model_errors/<species>.txt` (not an outcome file, so a retry reruns the species) and `run_pipeline.R` exits non-zero (step 4).
 - [x] Shared CSV appends → per-species files (step 2), combined by `combine_outputs.R`.
 - [x] Results and issues CSVs have no header row (header now written when each file is created, matching the 2024 column names)
-- [ ] Temp files are only cleared after a successful species; skipped species leave theirs behind.
-- [ ] Many `plot()` calls inside the loop; not needed for outputs. Under `Rscript` they now go to `<output_dir>/Rplots.pdf` instead of the data folder; remove them in step 4.
+- [x] Temp files were only cleared after a successful species; now cleared on every exit from `run_species()` (step 4).
+- [x] Many `plot()` calls inside the loop; removed in step 4 (no `Rplots.pdf` any more).
 
 ## Open methods questions (ask me; do not change without approval)
 
@@ -168,7 +168,7 @@ Robustness:
 
 ## Running
 
-- Run from the repo root (`R/` and the cleanup functions are sourced from there): `cd C:\Github\HSM_NCC; & "C:\Program Files\R\R-4.6.2\bin\Rscript.exe" SDM_Pipeline_01_23_2024_vm_ready.R --species-list=config/species_lists/dev.txt --index=0`.
+- Run from the repo root (`R/` is sourced from there): `cd C:\Github\HSM_NCC; & "C:\Program Files\R\R-4.6.2\bin\Rscript.exe" run_pipeline.R --species-list=config/species_lists/dev.txt --index=0`.
 - Choosing species ([R/species_selection.R](R/species_selection.R)), chosen at the top of the script before packages load:
   - `--species-list=PATH --index=N`: one species, line N of the list counting from 0 (as `BATCH_TASK_INDEX` on Cloud Batch).
   - `--species-list=PATH` alone: every species in the list, in order. `--species="Genus species"` (repeatable): those species; can't be combined with a list or index.
@@ -209,12 +209,12 @@ Inputs (under `SDM_DATA_DIR`, default `C:/HSM_NCC`, the working directory; `test
 Outputs:
 - `C:/HSM_NCC/Results_2024/`: 2024 outputs. Read-only.
 - `C:/HSM_dev_outputs/`: scratch outputs from local development runs. Safe to delete.
-- The script writes under `SDM_OUTPUT_DIR` (default `C:/HSM_dev_outputs`): `Continuous_Results/` and `Binary_Results/` (national grid CRS), `Results_for_calculations/` (Albers), `Variable Importance/`, `RDS/Occs/`, `RDS/Model Predictions/`, `Model_stats/species/<species>.csv` and `Model_issues/species/<species>.csv` (one row each; a species has one or the other), `Model_stats/Reported_model_results.csv` and `Model_issues/Reported_model_issues.csv` (built by `combine_outputs.R`), `Run_metadata/<species>_run_metadata.json`, `Profiling/<species>_profile.csv` (step 3: one row per section with seconds, peak R memory, Java heap, process memory and temp-folder size; `Rscript profile_summary.R` prints a table and writes `Profiling/profile_summary.csv`), `Rplots.pdf`.
+- The script writes under `SDM_OUTPUT_DIR` (default `C:/HSM_dev_outputs`): `Continuous_Results/` and `Binary_Results/` (national grid CRS), `Results_for_calculations/` (Albers), `Variable Importance/`, `RDS/Occs/`, `RDS/Model Predictions/`, `Model_stats/species/<species>.csv` and `Model_issues/species/<species>.csv` (one row each; a species has one or the other), `Model_stats/Reported_model_results.csv` and `Model_issues/Reported_model_issues.csv` (built by `combine_outputs.R`), `Model_errors/<species>.txt` (unexpected error: message and last finished section; the species is not complete, so it is retried), `Run_metadata/<species>_run_metadata.json`, `Profiling/<species>_profile.csv` (step 3: one row per section with seconds, peak R memory, Java heap, process memory and temp-folder size; `Rscript profile_summary.R` prints a table and writes `Profiling/profile_summary.csv`).
 - `<output_dir>/temp_HMs_to_REMOVE`: raster tmpdir, emptied after each successful species.
 
 On the old Linux VMs: data at `/home/sdm_ncc2023/Documents/HSM_NCC`, outputs at `.../HSM_NCC/Results`. How paths were switched is unknown.
 
-## Pipeline architecture ([SDM_Pipeline_01_23_2024_vm_ready.R](SDM_Pipeline_01_23_2024_vm_ready.R))
+## Pipeline architecture ([run_pipeline.R](run_pipeline.R))
 
 Setup (sections 0–1) runs once, then one large `for (i in species_to_run)` loop. Use the numbered comment sections to navigate:
 

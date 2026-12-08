@@ -26,6 +26,7 @@ for (sp in fixture_species(repo_root)) {
     outcome <- species_outcome_files(run_dir, sp)
     expect_true(file.exists(outcome[["results"]]))
     expect_false(file.exists(outcome[["issues"]]))
+    expect_false(file.exists(species_error_file(run_dir, sp)))
     expect_equal(combine_species_files(run_dir), c(results = 1L, issues = 0L))
 
     # A second run in the same output folder skips the completed species without modelling it
@@ -37,3 +38,15 @@ for (sp in fixture_species(repo_root)) {
     expect_equal(file.mtime(outcome[["results"]]), modified)
   })
 }
+
+test_that("smoke test: a species that fails writes Model_errors/ and the run exits non-zero", {
+  skip_if_not(identical(tolower(Sys.getenv("SDM_RUN_SMOKE")), "true"),
+              "set SDM_RUN_SMOKE=true to run the smoke test")
+  sp <- fixture_species(repo_root)[1]
+  missing <- "Nosuchus species"  # not in the fixture's species table and no occurrence file
+  run_dir <- file.path(smoke_output_root(), "failing_species")
+  res <- run_fixture_pipeline(repo_root, sp, run_dir, args = shQuote(paste0("--species=", missing)))
+  expect_false(res$status == 0)
+  expect_true(file.exists(species_error_file(run_dir, missing)))
+  expect_false(species_completed(run_dir, missing))
+})

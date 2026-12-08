@@ -19,7 +19,7 @@ This is a Species Distribution Modeling (SDM) pipeline for **Habitat Suitability
    - Minimum threshold: 5+ observations per species to proceed
    - Outputs: Cleaned spatial point layers (sp/sf objects)
 
-3. **Study Area Definition** ([SDM_Pipeline_01_23_2024_vm_ready.R](SDM_Pipeline_01_23_2024_vm_ready.R), lines ~240)
+3. **Study Area Definition** ([run_pipeline.R](run_pipeline.R), lines ~240)
    - Uses species range map shapefile (if available) OR creates Minimum Convex Polygon (MCP)
    - Buffers MCP by 10km; reprojects to WGS84 for predictor download
    - Stored in ECCC_Polygons directory or dynamically generated

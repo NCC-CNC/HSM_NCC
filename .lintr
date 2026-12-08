@@ -6,7 +6,6 @@ linters: linters_with_defaults(
     object_usage_linter = NULL
   )
 exclusions: list(
-    "SDM_Pipeline_01_23_2024_vm_ready.R",
     "gbif_backbone_species_pull.R",
     "HSM_example.Rmd",
     "tests/fixtures",
