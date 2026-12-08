@@ -1,0 +1,52 @@
+# Section 5-9 rules (R/model.R), on made-up data. The MaxEnt fit itself is covered by the smoke test.
+
+test_that("model_settings uses the 2024 feature-class and partition bands at every edge", {
+  band <- function(n) {
+    s <- model_settings(n)
+    paste(s$partitions, paste(s$features, collapse = ","))
+  }
+  expect_equal(band(5), "jackknife L")
+  expect_equal(band(10), "jackknife L")
+  expect_equal(band(11), "jackknife L,Q,LQ")
+  expect_equal(band(15), "jackknife L,Q,LQ")
+  expect_equal(band(16), "jackknife L,Q,H,LQ,QH")
+  expect_equal(band(25), "jackknife L,Q,H,LQ,QH")
+  expect_equal(band(26), "randomkfold L,Q,H,LQ,QH")
+  expect_equal(band(80), "randomkfold L,Q,H,LQ,QH")
+  expect_equal(band(81), "randomkfold Q,H,LQ,LQP,QPT")
+})
+
+test_that("model_settings in test mode keeps only the band's first feature class", {
+  expect_equal(model_settings(100, test_mode = TRUE)$features, "Q")
+  expect_equal(model_settings(100, test_mode = TRUE)$partitions, "randomkfold")
+  expect_equal(model_settings(12, test_mode = TRUE)$features, "L")
+})
+
+test_that("select_best_model takes the lowest omission rate, then the highest AUC, ignoring NA", {
+  res <- data.frame(tune.args = c("a", "b", "c", "d"), or.10p.avg = c(0.2, 0.1, NA, 0.1),
+                    auc.val.avg = c(0.9, 0.7, 0.99, 0.8))
+  expect_equal(select_best_model(res)$tune.args, "d")
+  # Ties on both return several rows (known issue, fixed in step 5b)
+  res$auc.val.avg[2] <- 0.8
+  expect_equal(nrow(select_best_model(res)), 2)
+})
+
+test_that("remove_na_occurrences drops NA points for <= 50 points only, and signals too few", {
+  r <- make_layer(c(rep(NA, 200), rep(1, 200)))  # southern half NA
+  pts <- data.frame(Longitude = rep(-100.5, 8), Latitude = c(55.1, 55.2, 55.3, 55.4, 55.6, 55.7, 55.8, 55.9))
+  kept <- remove_na_occurrences(pts, r, min_points = 3)
+  expect_equal(nrow(kept), 4)
+  expect_named(kept, c("Longitude", "Latitude"))
+  # above the limit the points are returned unchanged
+  expect_equal(nrow(remove_na_occurrences(pts, r, max_points = 5)), 8)
+  e <- tryCatch(remove_na_occurrences(pts, r, min_points = 5), species_issue = function(e) e)
+  expect_s3_class(e, "species_issue")
+  expect_equal(e$count, 4)
+  expect_equal(e$stage, "Removal of NA observations")
+})
+
+test_that("occurrence_table returns sf points and a Longitude/Latitude table", {
+  t <- occurrence_table(data.frame(Longitude = c(-100.5, -100.4), Latitude = c(55.3, 55.4)), crs_wgs84)
+  expect_s3_class(t$occs, "sf")
+  expect_equal(t$occs_df, data.frame(Longitude = c(-100.5, -100.4), Latitude = c(55.3, 55.4)))
+})

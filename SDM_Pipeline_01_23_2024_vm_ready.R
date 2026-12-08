@@ -71,6 +71,8 @@ source(file.path(repo_dir, "R", "occurrences.R"))
 source(file.path(repo_dir, "R", "study_area.R"))
 # Section 4: prepare_predictors()
 source(file.path(repo_dir, "R", "predictors.R"))
+# Sections 5-9: remove_na_occurrences(), model_settings(), fit_main_model(), select_best_model()
+source(file.path(repo_dir, "R", "model.R"))
 
 # Plots from the loop go to <output_dir>/Rplots.pdf instead of the data folder (the working
 # directory), which should stay input-only. Only when not interactive: RStudio keeps its own device.
@@ -122,146 +124,45 @@ for (i in species_to_run){
   noncollinear_predictors <- prepare_predictors(cfg$data_dir, box_extent_analysis_bf, land_year, settings,
                                                 mark = prof$mark)
 
-  # 5. Creating background points ----------
+  # 5. Background count ----------
   # Fixed count (SDM_BG_COUNT, default 25000), capped at the valid cells in section 7. The 2024 run
   # used a share of study-area cells instead (see docs/CHANGELOG.md).
   background_points <- bg_count
 
-  # 6. Removing occurrences with NA predictors -----------
-  # Runs only for <= 50 thinned points (open methods question). The 2024 script also built a KDE
-  # "bias layer" of the species' own points here, but never used it as sampling weights; removed
-  # 2026-12-02 (sampling bias is handled by thinning only; see docs/CHANGELOG.md).
-  gc()
-  
-  
-  if (nrow(obs_thin) <= 50){
-    x <- raster::extract(noncollinear_predictors, obs_thin)
-    x
-    z <- data.frame(obs_thin, x)
-    z <- na.omit(z)
-    if (nrow(z) < 5){
-      write_issue(output_dir, myspecies, count = nrow(z), issue = "Less than 5 observations - unable to run", stage = "Removal of NA observations")
-      next
-    }
-    
-    obs_thin <- z %>% 
-      dplyr::select("Longitude", "Latitude")
+  # 6. Occurrences with NA predictors -----------
+  # Only for <= 50 thinned points (open methods question; 5b applies it to all). The 2024 KDE "bias
+  # layer" was never used as sampling weights and was removed 2026-12-02 (docs/CHANGELOG.md).
+  obs_thin <- tryCatch(remove_na_occurrences(obs_thin, noncollinear_predictors, settings$na_removal_max_points,
+                                             settings$min_points),
+                       species_issue = function(e) e)
+  if (inherits(obs_thin, "species_issue")) {
+    write_issue(output_dir, myspecies, count = obs_thin$count, issue = obs_thin$issue, stage = obs_thin$stage)
+    next
   }
-  
-  gc()
   prof$mark("5-6 NA removal")
 
-  # 7. Model fitting ------
-  
-  # 7.1. Renaming observations columns
-  occs <- st_as_sf(x = obs_thin,                         
-                   coords =c("Longitude","Latitude"), crs=wgs84)
-  
-  occs_df <-  data.frame(st_coordinates(occs))%>%
-    dplyr::rename(Longitude = X,  Latitude =  Y)
-  
-  # 7.2. background: uniform over study-area cells with all predictors non-NA
+  # 7. Occurrence table and background points ------
+  occ_tab <- occurrence_table(obs_thin, wgs84)
+  occs <- occ_tab$occs
+  occs_df <- occ_tab$occs_df
   bg_valid_cells <- valid_predictor_cells(noncollinear_predictors)
-  bg_bias <- sample_background(background_points, noncollinear_predictors, bg_valid_cells, seed = run_seed, step = 3)
-  colnames(bg_bias) <- colnames(occs_df)
-  gc()
+  bg_bias <- main_background(background_points, noncollinear_predictors, bg_valid_cells, run_seed)
   prof$mark("7 Background points")
 
-  # 8. Modeling (using Maxent in ENMeval) basic parameters
-  
-  # 8.1. Model settings
-  
-  # 8.1.1. Selecting features based on number of occurrences ---------------
-  if(nrow(occs_df) <=10){
-    meth = 'jackknife'
-    features <- "L"
-  }else if(nrow(occs_df) >10 && nrow(occs_df) <=15){
-    meth = 'jackknife'
-    features <- c("L", "Q", "LQ")
-  }else if(nrow(occs_df) >15 && nrow(occs_df) <=25){
-    meth = 'jackknife'
-    features <- c("L", "Q", "H", "LQ", "QH")
-  }else if(nrow(occs_df) >25 && nrow(occs_df) <=80){
-    meth = 'randomkfold'
-    features <- c("L", "Q", "H", "LQ", "QH")
-  }else if(nrow(occs_df) > 80){
-    meth = 'randomkfold'
-    features <- c("Q",  "H", "LQ", "LQP", "QPT")
-  }
-  # Test mode: only the first feature class of the band (the band rules above still apply)
-  if (cfg$test_mode) features <- features[1]
-  features
-  meth
-
-  # 8.1.2. Partition: select method based on number of occurrences
-
-  # In the 2024 run (ENMeval 2.0.4) `method = meth` overrode `partitions = 'user'`, so the
-  # 10-fold user groups built here were ignored and ENMeval used its own partitions:
-  # jackknife for <=25 points, random 5-fold (default kfolds) for >25. ENMeval >= 2.0.5
-  # removed `method`; `partitions = meth` keeps the 2024 behaviour (see docs/CHANGELOG.md).
-
-  # 8.1.3. Run model, using ENMeval package (Maxent algorithm)
-  gc()
-  parallel::detectCores()
-
-  # ENMeval >= 2.0.5 only accepts terra SpatRaster predictors (converted before seeding)
-  envs_terra <- terra::rast(noncollinear_predictors)
-  # NULL is ENMeval's default (5 random folds); test mode uses fewer folds
-  main_partition_settings <- if (cfg$test_mode && meth == "randomkfold") list(kfolds = test_kfolds) else NULL
-  seed_step(run_seed, 4)  # random k-fold partitions are drawn inside ENMevaluate
-  model_species <- ENMeval::ENMevaluate(occs = occs_df,
-                                        envs = envs_terra,
-                                        bg = bg_bias,
-                                        algorithm = "maxent.jar",
-                                        partitions = meth,
-                                        partition.settings = main_partition_settings,
-                                        # rm grid changed from c(0.05, 0.5, 1) in 2026 (see docs/CHANGELOG.md)
-                                        tune.args = list(fc = features, rm = main_rm),
-                                        parallel =  FALSE,
-                                        doClamp = T,
-                                        updateProgress = TRUE)
+  # 8. Main model (MaxEnt via ENMeval), selection and variable importance ------
+  model_set <- model_settings(nrow(occs_df), cfg$test_mode)
+  meth <- model_set$partitions
+  features <- model_set$features
+  envs_terra <- terra::rast(noncollinear_predictors)  # converted before seeding
+  model_species <- fit_main_model(occs_df, envs_terra, bg_bias, model_set, main_rm, cfg$test_mode, test_kfolds,
+                                  run_seed)
   prof$mark("8 Main model (ENMevaluate)")
-
-
-  # 8.2. Model results 
-  
-  # 8.2.1. All models
-  res_model_species <- model_species@results
-  
-  # 8.2.2. let's add background point and observations
-  res_model_species$bg_points <- length(model_species@bg[,1])
-  res_model_species$occs_points <- length(model_species@occs.grp)
-  
-  # 8.2.3. Let's now choose the optimal model settings based on the sequential criteria and examine it.
-  # lowest value of omission rate (or.10p.avg)
-  # to resolve tied or.10p.avg, we used highest AUC value (auc.val.avg)
-  
-  optimal_model <- eval.results(model_species)%>%
-    filter(!is.na(or.10p.avg))%>% 
-    filter(or.10p.avg == min(or.10p.avg)) %>% 
-    filter(auc.val.avg == max(auc.val.avg))
-  
-  optimal_model
-  
-  # 8.2.4.Variable importance
-  mod.seq <- eval.models(model_species)[[optimal_model$tune.args]]
-  
-  plot(mod.seq, type = "cloglog") 
-  variable_importance <- as.data.frame(model_species@variable.importance[[as.vector(optimal_model$tune.args[1])]])[,-2]
-  v <- variable_importance %>% 
-    arrange(desc(permutation.importance))
-  
-  write.csv(v, file = file.path(output_dir, "Variable Importance", paste0(myspecies, "_variable_importance.csv")))
+  optimal_model <- select_best_model(ENMeval::eval.results(model_species))
+  write_variable_importance(variable_importance(model_species, optimal_model), output_dir, myspecies)
   prof$mark("8.2 Model selection, importance")
-  # 9. Predictions -------
-  
-  all_model_prediction <- eval.predictions(model_species)
-  # ENMeval >= 2.0.5 returns a SpatRaster; convert back to raster for the code below.
-  # Layer name selects the same layer the 2024 factor index did.
-  best_model_prediction <- raster::raster(eval.predictions(model_species)[[as.character(optimal_model$tune.args)]])
-  
-  plot(best_model_prediction) 
-  plot(occs, add=T)
+
+  # 9. Prediction of the selected model -------
+  best_model_prediction <- predict_best_model(model_species, optimal_model)
   prof$mark("9 Predictions")
 
   # 10.  Model uncertainty ---------
