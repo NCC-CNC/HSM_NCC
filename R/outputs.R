@@ -1,0 +1,93 @@
+# Sections 11-12: threshold, binary map, projections, written rasters and RDS files, quality label,
+# results row and run metadata.
+
+# 10th-percentile training-presence value: the prediction at the occurrence points, sorted, value number
+# ceiling(10% of the points). At least 90% of the points have a value at or above it.
+threshold_10p <- function(prediction, occs) {
+  vals <- raster::extract(prediction, occs)
+  vals <- vals[!is.na(vals)]
+  sort(vals)[ceiling(length(vals) * 0.1)]
+}
+
+# 0 at or below the threshold, 1 above, NA stays NA. (Step 5b changes this to x < threshold -> 0.)
+binarize <- function(x, threshold) {
+  ifelse(x <= threshold, 0, ifelse(x > threshold, 1, NA))
+}
+
+binary_map <- function(prediction, threshold) {
+  raster::calc(prediction, fun = function(x) binarize(x, threshold))
+}
+
+# RDS copies of the occurrence points and the selected model's prediction. readAll: if raster holds the
+# layer in a temp file, the RDS would store only a pointer to it, and the temp folder is emptied after
+# each species.
+write_species_rds <- function(occs, prediction, output_dir, species) {
+  readr::write_rds(occs, file.path(output_dir, "RDS", "Occs", species))
+  readr::write_rds(if (raster::fromDisk(prediction)) raster::readAll(prediction) else prediction,
+                   file.path(output_dir, "RDS", "Model Predictions", species))
+}
+
+# Continuous (bilinear) and binary (nearest neighbour) layers reprojected at 1000 m: to Albers for
+# calculations and to the national grid's CRS for delivery (not aligned to its cells; open question).
+project_outputs <- function(prediction, uncertainty, binary, crs_aeac, nat_grid_crs) {
+  proj <- function(r, crs, method) raster::projectRaster(r, crs = crs, res = 1000, method = method)
+  list(continuous_aeac = proj(prediction, crs_aeac, "bilinear"),
+       uncertainty_aeac = proj(uncertainty, crs_aeac, "bilinear"),
+       binary_aeac = proj(binary, crs_aeac, "ngb"),
+       continuous_nat = proj(prediction, nat_grid_crs, "bilinear"),
+       uncertainty_nat = proj(uncertainty, nat_grid_crs, "bilinear"),
+       binary_nat = proj(binary, nat_grid_crs, "ngb"))
+}
+
+national_grid_crs <- function(data_dir) {
+  raster::proj4string(raster::raster(file.path(data_dir, "Data", "national_grid", "constant_grid.tif")))
+}
+
+# Continuous and uncertainty as float32 (as in 2024), binary as unsigned integer
+write_output_rasters <- function(layers, output_dir, species) {
+  out <- function(dir, suffix) file.path(output_dir, dir, paste0(species, suffix, ".tif"))
+  write <- function(r, file, type) {
+    raster::writeRaster(r, filename = file, options = c("TFW = YES"), datatype = type, overwrite = TRUE)
+  }
+  write(layers$continuous_nat, out("Continuous_Results", "_continuous"), "FLT4S")
+  write(layers$uncertainty_nat, out("Continuous_Results", "_uncertainty"), "FLT4S")
+  write(layers$binary_nat, out("Binary_Results", ""), "INT4U")
+  write(layers$continuous_aeac, out("Results_for_calculations", "_continuous"), "FLT4S")
+  write(layers$uncertainty_aeac, out("Results_for_calculations", "_uncertainty"), "FLT4S")
+  write(layers$binary_aeac, out("Results_for_calculations", "_binary"), "INT4U")
+}
+
+# Quality label from validation AUC and omission rate. AUC >= 0.75 is informative; OR <= 0.25 normal,
+# 0.25-0.5 some concern, > 0.5 high concern. NA AUC or OR stops with an error, as in 2024 (known issue,
+# step 5b).
+quality_label <- function(auc, or) {
+  label <- NULL
+  if (auc >= 0.75 && or <= 0.25) label <- "model informative, no issues"
+  if (auc >= 0.75 && or > 0.25 && or <= 0.5) {
+    label <- "AUC normal, OR value between 0.25-0.5 - some concern in model predictions"
+  }
+  if (auc < 0.75 && or > 0.25 && or <= 0.5) {
+    label <- "AUC below 0.75 - not informative, OR value between 0.25-0.5 - some concern in model predictions"
+  }
+  if (auc >= 0.75 && or > 0.5) label <- "AUC normal, OR value greater than 0.5 - high concern in model predictions"
+  if (auc < 0.75 && or > 0.5) {
+    label <- "AUC below 0.75 - not informative, OR value greater than 0.5 - high concern in model predictions"
+  }
+  if (auc < 0.75 && or <= 0.25) label <- "AUC below 0.75 - not informative, OR normal"
+  if (is.null(label)) stop("No quality label for AUC ", auc, " and OR ", or, call. = FALSE)
+  label
+}
+
+# One-row results table, same columns as Results_2024/Model_stats/Reported_model_results.csv.
+# cbind() makes every value text, as in 2024.
+results_row <- function(species_name, common_landcover_year, landcover_year_used, date_run, data_point_count,
+                        run_time, auc_value, or_value, model_result) {
+  data.frame(cbind(species_name, common_landcover_year, landcover_year_used, date_run, data_point_count,
+                   run_time, auc_value, or_value, model_result))
+}
+
+# One JSON per species: settings, counts and results only, never coordinates
+write_run_metadata <- function(metadata, output_dir, species) {
+  jsonlite::write_json(metadata, file.path(output_dir, "Run_metadata", paste0(species, "_run_metadata.json")),
+                       auto_unbox = TRUE, digits = NA, pretty = TRUE)
+}

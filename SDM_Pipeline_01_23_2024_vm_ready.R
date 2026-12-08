@@ -73,6 +73,9 @@ source(file.path(repo_dir, "R", "study_area.R"))
 source(file.path(repo_dir, "R", "predictors.R"))
 # Sections 5-9: remove_na_occurrences(), model_settings(), fit_main_model(), select_best_model()
 source(file.path(repo_dir, "R", "model.R"))
+# Sections 10-12: estimate_uncertainty(), threshold_10p(), project_outputs(), write_output_rasters()
+source(file.path(repo_dir, "R", "uncertainty.R"))
+source(file.path(repo_dir, "R", "outputs.R"))
 
 # Plots from the loop go to <output_dir>/Rplots.pdf instead of the data folder (the working
 # directory), which should stay input-only. Only when not interactive: RStudio keeps its own device.
@@ -165,143 +168,34 @@ for (i in species_to_run){
   best_model_prediction <- predict_best_model(model_species, optimal_model)
   prof$mark("9 Predictions")
 
-  # 10.  Model uncertainty ---------
-  
-  # 10.1.Modelling
-  model_10 <- list()
-  # Refit background: the main-model count, but at most refit_bg_share of the valid cells
-  refit_bg_points <- min(background_points, round(refit_bg_share * length(bg_valid_cells)))
+  # 10. Uncertainty ---------
+  refit_bg_points <- refit_background_count(background_points, length(bg_valid_cells), refit_bg_share)
   cat("Background points: valid cells", length(bg_valid_cells), "| main model", nrow(model_species@bg),
       "| each refit", min(refit_bg_points, length(bg_valid_cells)), "\n")
-
-  for(i in seq_len(n_refits)){
-    cat(paste0("Testing background points_model_", i), '\n')
-    
-    # 10.2. background (same sampling as the main model, new draw per refit, refit_bg_points)
-    bg_bias <- sample_background(refit_bg_points, noncollinear_predictors, bg_valid_cells, seed = run_seed, step = 10 * i + 2)
-    colnames(bg_bias) <- colnames(occs_df)
-    
-    seed_step(run_seed, 10 * i + 3)
-    model_10[[i]] <- ENMevaluate(occs = occs_df,
-                                 envs = envs_terra,
-                                 bg = bg_bias,
-                                 algorithm = 'maxent.jar',
-                                 partitions = 'block',
-                                 tune.args = list(fc = "L", rm = 1),
-                                 parallel =  FALSE,
-                                 updateProgress = TRUE
-    )
-    prof$mark(paste("10 Uncertainty refit", i))
-  }
-  
-  # 10.3. Calculating coefficient of variance
-  model_10_predictions <- stack(lapply(model_10, function(m) raster::raster(eval.predictions(m))))
-  uncertainty <- raster::cv(model_10_predictions, na.rm=F)
+  uncertainty <- estimate_uncertainty(occs_df, envs_terra, noncollinear_predictors, bg_valid_cells,
+                                      refit_bg_points, n_refits, run_seed, mark = prof$mark)
   prof$mark("10.3 Uncertainty CV")
 
-  # 11. Projecting outputs -----------
-  # Projecting to aeac to preserve areas and allow calculations 
-  model_species_prediction_p <- projectRaster(best_model_prediction, crs = aeac, res = 1000, method = "bilinear")
-  uncertainty_p <- projectRaster(uncertainty, crs = aeac, res = 1000, method = "bilinear")
-  
-  par(mfrow=c(1,2))
-  plot(model_species_prediction_p)
-  plot(uncertainty_p)
-  
-  par(mfrow=c(2,1))
-  plot(model_species_prediction_p)
-  plot(best_model_prediction)
-  plot(uncertainty_p)
-  
-  plot(best_model_prediction)
-  
-  plot(model_species_prediction_p)
-  dev.off()
-  prof$mark("11 Projection, plots")
-  # 12. Thresholding values:
-  
-  # 90% of records 
-  
-  write_rds(occs, file.path(output_dir, "RDS", "Occs", myspecies))
-  # readAll: if raster holds the layer in a temp file, the RDS would store only a pointer to it,
-  # and the temp folder is emptied after each species
-  write_rds(if (fromDisk(best_model_prediction)) readAll(best_model_prediction) else best_model_prediction,
-            file.path(output_dir, "RDS", "Model Predictions", myspecies))
-  
-  pred_vals_presence <- raster::extract(best_model_prediction, occs)
-  
-  pred_vals_presence <- pred_vals_presence[!is.na(pred_vals_presence)]
-  
-  n10 <- ceiling(length(pred_vals_presence) * 0.1)
-  
-  threshold <- sort(pred_vals_presence)[n10]
-  
-  binarize <- function(x){
-    ifelse(x <= threshold, 0,
-           ifelse(x > threshold, 1, NA))
-  }
-  
-  or.10.threshold.imposed <- calc(best_model_prediction, fun=binarize)
-  model_species_prediction_binary_p <- projectRaster(or.10.threshold.imposed, crs = aeac, res = 1000, method = "ngb")
-  
-  plot(or.10.threshold.imposed)
-  prof$mark("12 Threshold, RDS")
-  # 12. Write outputs -----------
-  
-  # 12.1. Load and project into NCC national grid 
-  
-  nat_grid <- raster("./Data/national_grid/constant_grid.tif")
-  species_prediction_nat_grid <- projectRaster(best_model_prediction, crs = proj4string(nat_grid), res = 1000, method = "bilinear")
-  species_uncertainty_nat_grid <- projectRaster(uncertainty, crs = proj4string(nat_grid), res = 1000, method = "bilinear")
-  binary_species_prediction_nat_grid <- projectRaster(or.10.threshold.imposed, crs = proj4string(nat_grid), res = 1000, method = "ngb")
-  # 12.1.1 Write NCC projected rasters 
-  writeRaster(species_prediction_nat_grid, filename = file.path(output_dir, "Continuous_Results", paste0(myspecies, "_continuous.tif")), options = c('TFW = YES'), datatype = "FLT4S", overwrite = TRUE)  # float32 as in 2024
-  writeRaster(species_uncertainty_nat_grid, filename = file.path(output_dir, "Continuous_Results", paste0(myspecies, "_uncertainty.tif")), options = c('TFW = YES'), datatype = "FLT4S", overwrite = TRUE)  # float32 as in 2024
-  writeRaster(binary_species_prediction_nat_grid, filename = file.path(output_dir, "Binary_Results", paste0(myspecies, ".tif")), options = c('TFW = YES'), datatype= "INT4U", overwrite = TRUE)
+  # 11-12. Threshold, projections and outputs -----------
+  write_species_rds(occs, best_model_prediction, output_dir, myspecies)
+  threshold <- threshold_10p(best_model_prediction, occs)
+  binary <- binary_map(best_model_prediction, threshold)
+  prof$mark("11-12 Threshold, RDS")
+  layers <- project_outputs(best_model_prediction, uncertainty, binary, aeac, national_grid_crs(cfg$data_dir))
+  write_output_rasters(layers, output_dir, myspecies)
+  prof$mark("11-12 Project, write rasters")
 
-  # 12.2. Write aeac projected rasters for calculations
-  writeRaster(model_species_prediction_p, filename = file.path(output_dir, "Results_for_calculations", paste0(myspecies, "_continuous.tif")), options = c('TFW = YES'), datatype = "FLT4S", overwrite = TRUE)  # float32 as in 2024
-  writeRaster(uncertainty_p, filename = file.path(output_dir, "Results_for_calculations", paste0(myspecies, "_uncertainty.tif")), options = c('TFW = YES'), datatype = "FLT4S", overwrite = TRUE)  # float32 as in 2024
-  writeRaster(model_species_prediction_binary_p, filename = file.path(output_dir, "Results_for_calculations", paste0(myspecies, "_binary.tif")), options = c('TFW = YES'), datatype= "INT4U", overwrite = TRUE)
-  prof$mark("12.1-12.2 Project, write rasters")
-
-  # Report runtime, AUC, OR:
-  end_time <- Sys.time()
-  
-  
-  species_name <- myspecies
-  common_landcover_year <- mode_year
-  landcover_year_used <- land_year
+  run_time <- difftime(Sys.time(), start_time, units = "hours")
   date_run <- as.character(Sys.Date())
-  data_point_count <- nrow(obs_thin)
-  run_time <- difftime(end_time, start_time , units= 'hours')
-  auc_value <- optimal_model$auc.val.avg 
+  auc_value <- optimal_model$auc.val.avg
   or_value <- optimal_model$or.10p.avg
-  
-  if (optimal_model$auc.val.avg >= 0.75 & optimal_model$or.10p.avg <= 0.25){
-    model_result <- "model informative, no issues"
-  }
-  if (optimal_model$auc.val.avg >= 0.75 & optimal_model$or.10p.avg > 0.25 & optimal_model$or.10p.avg <= 0.5){
-    model_result <- "AUC normal, OR value between 0.25-0.5 - some concern in model predictions"
-  }
-  if (optimal_model$auc.val.avg < 0.75 & optimal_model$or.10p.avg > 0.25 & optimal_model$or.10p.avg <= 0.5){
-    model_result <- "AUC below 0.75 - not informative, OR value between 0.25-0.5 - some concern in model predictions"
-  }
-  if (optimal_model$auc.val.avg >= 0.75 & optimal_model$or.10p.avg > 0.5){
-    model_result <- "AUC normal, OR value greater than 0.5 - high concern in model predictions"
-  }
-  if (optimal_model$auc.val.avg < 0.75 & optimal_model$or.10p.avg > 0.5){
-    model_result <- "AUC below 0.75 - not informative, OR value greater than 0.5 - high concern in model predictions"
-  }
-  if (optimal_model$auc.val.avg < 0.75 & optimal_model$or.10p.avg <= 0.25){
-    model_result <- "AUC below 0.75 - not informative, OR normal" 
-  }
-  
-  # Same columns as Results_2024/Model_stats/Reported_model_results.csv; written in 12.4
-  results_row <- data.frame(cbind(species_name, common_landcover_year, landcover_year_used, date_run, data_point_count, run_time, auc_value, or_value, model_result))
+  model_result <- quality_label(auc_value, or_value)
+  row <- results_row(species_name = myspecies, common_landcover_year = mode_year, landcover_year_used = land_year,
+                     date_run = date_run, data_point_count = nrow(obs_thin), run_time = run_time,
+                     auc_value = auc_value, or_value = or_value, model_result = model_result)
 
   # 12.3. Run metadata (one JSON per species; counts and settings only, no coordinates)
-  run_metadata <- list(
+  write_run_metadata(list(
     species = myspecies,
     date_run = date_run,
     git_commit = git_commit(repo_dir),
@@ -332,22 +226,13 @@ for (i in species_to_run){
     or_10p_avg = or_value,
     quality_label = model_result,
     run_time_hours = as.numeric(run_time)
-  )
-  jsonlite::write_json(run_metadata, file.path(output_dir, "Run_metadata", paste0(myspecies, "_run_metadata.json")),
-                       auto_unbox = TRUE, digits = NA, pretty = TRUE)
+  ), output_dir, myspecies)
 
   # 12.4. Results row, written last: its file marks the species as complete, so a rerun or Batch
   # retry skips it. Combine the per-species files with combine_outputs.R.
-  write_species_results(output_dir, myspecies, results_row)
+  write_species_results(output_dir, myspecies, row)
   prof$mark("12.3-12.4 Metadata, results")
 
-  # remove temporary files 
-  temp_fold <- temp_dir
-  
-  # get all files in the directories, recursively
-  f <- list.files(temp_fold, include.dirs = F, full.names = T, recursive = T)
-  # remove the files
-  file.remove(f)
+  clear_temp_files(temp_dir)
   prof$mark("Temp cleanup")
-
 }
