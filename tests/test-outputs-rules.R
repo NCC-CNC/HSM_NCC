@@ -41,3 +41,12 @@ test_that("results_row has the 2024 column names, all as text", {
   expect_true(all(vapply(row, is.character, logical(1))))
   expect_equal(row$run_time, "0.5")
 })
+
+test_that("coefficient_of_variation matches raster::cv (sample sd, NA if any layer is NA)", {
+  a <- make_layer(c(NA, seq(0.1, 0.9, length.out = 399)))
+  layers <- list(a, a * 0.8 + 0.1, a * 1.2)
+  ref <- raster::values(raster::cv(raster::stack(layers), na.rm = FALSE))
+  got <- raster::values(coefficient_of_variation(layers))
+  expect_equal(is.na(got), is.na(ref))
+  expect_lt(max(abs(got - ref), na.rm = TRUE), 1e-10)
+})

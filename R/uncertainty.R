@@ -27,5 +27,13 @@ estimate_uncertainty <- function(occs_df, envs, predictors, valid_cells, n_bg, n
     predictions[[k]] <- predict_clamped(model@models[[1]], envs, values$clamp_ref)
     mark(paste("10 Uncertainty refit", k))
   }
-  raster::cv(raster::stack(predictions), na.rm = FALSE)
+  coefficient_of_variation(predictions)
+}
+
+# Coefficient of variation (%) across layers, cell by cell: 100 * sample sd / mean; NA if any layer is NA.
+# Same as raster::cv(na.rm = FALSE) up to floating-point rounding (max 8.5e-14 on Vireo philadelphicus),
+# but computed by terra in C++: 0.01 min instead of 1-3 min (roadmap 5.3). Returns a raster layer.
+coefficient_of_variation <- function(layers) {
+  s <- terra::rast(lapply(layers, terra::rast))
+  raster::raster(100 * terra::stdev(s, pop = FALSE) / terra::mean(s))
 }
