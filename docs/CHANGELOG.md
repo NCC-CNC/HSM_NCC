@@ -60,7 +60,7 @@
 
 - Each species writes `Profiling/<species>_profile.csv`: per numbered section, run time, peak R memory, Java heap in use, whole-process memory and raster temp-folder size. `profile_summary.R` prints a per-species table. Profiling only reads counters; the smoke test passes against the unchanged reference.
 - Profiled Lepus europaeus, Vireo philadelphicus and Salix arctica in full: see docs/experiments/profiling_step3.md.
-- Timing test for roadmap 5.1 (fit on point values, predict only the selected model): docs/experiments/finding2_timing.md. Not yet in the pipeline.
+- Timing test for roadmap 5.1 (fit on point values, predict only the selected model): docs/experiments/finding2_timing.md. Implemented in step 5.
 
 ### Step 4: functions per section (2026-12-08, no change to results)
 
@@ -69,3 +69,11 @@
 - Known bugs kept on purpose until step 5b (pinned by tests): BIOCLIM layer names, model-selection ties, NA AUC/OR, NA TAX_GROUP.
 - `HSM_example.Rmd` reads saved outputs (parameters `species`, `output_dir`).
 - Checked: smoke test against the unchanged reference after every commit; full Lepus europaeus run identical to the step 3 run (6 rasters, variable importance, results row, RDS prediction, metadata).
+
+### Step 5: speed-ups (2026-12-08, no change to results)
+
+- 5.1: ENMevaluate is fitted on point values (SWD) instead of the raster, and only the selected model (and each uncertainty refit) is predicted, once. ENMeval's handling is reproduced exactly: same-cell duplicates dropped, then NA points; layers clamped with `ENMeval::clamp.vars()` to the occurrence and background ranges, MaxEnt clamping off. AICc is no longer computed from rasters (it was never used).
+- 5.2: each fPAR file is read once for all three bands and cropped before averaging.
+- 5.3: the uncertainty CV is computed with terra (`terra::stdev`/`terra::mean`, same formula as `raster::cv`; differences <= 8.5e-14, written rasters identical). Projections stay on raster: `terra::project` would change the delivered maps.
+- 5.4 (collinearity memory) deferred: no longer the memory peak.
+- Checked (5.5): full runs of Lepus europaeus, Vireo philadelphicus and Salix arctica give outputs identical to the step 3 run (6 rasters, variable importance, results row, RDS prediction, metadata). Salix arctica 11.9 h -> 1.5 h, Vireo philadelphicus 2.4 h -> 34 min: docs/experiments/profiling_step5.md.
