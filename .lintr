@@ -7,7 +7,6 @@ linters: linters_with_defaults(
   )
 exclusions: list(
     "gbif_backbone_species_pull.R",
-    "HSM_example.Rmd",
     "tests/fixtures",
     "tests/reference"
   )
