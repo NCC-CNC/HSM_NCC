@@ -15,6 +15,8 @@ crs_aeac <- paste("+proj=aea +lat_1=50 +lat_2=70 +lat_0=40 +lon_0=-96 +x_0=0 +y_
 #   rnaturalearthdata: needed by CoordinateCleaner's "countries" test
 pipeline_packages <- c("rJava", "raster", "terra", "sf", "sp", "dplyr", "readr", "countrycode", "CoordinateCleaner",
                        "rnaturalearthdata", "spThin", "adehabitatHR", "dismo", "predicts", "ENMeval", "jsonlite")
+# Also pinned in renv.lock and installed in the Docker image: tests, lint, the example report, renv itself
+dev_packages <- c("testthat", "withr", "lintr", "rmarkdown", "knitr", "renv")
 load_pipeline_packages <- function(packages = pipeline_packages) {
   missing <- packages[!vapply(packages, requireNamespace, logical(1), quietly = TRUE)]
   if (length(missing) > 0) {
