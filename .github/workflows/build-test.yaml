@@ -34,6 +34,7 @@ jobs:
       - uses: docker/setup-buildx-action@v3
 
       - name: Build image
+        id: build
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -44,6 +45,21 @@ jobs:
             IMAGE_TAG=${{ env.IMAGE_REMOTE }}:${{ env.GIT_SHA }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      # Build logs are only visible to signed-in users; on failure, repeat the package install in the base
+      # image and post the end of its output as an annotation (readable through the public API)
+      - name: Show package install error
+        if: failure() && steps.build.outcome == 'failure'
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w \
+            -e RENV_CONFIG_REPOS_OVERRIDE=https://packagemanager.posit.co/cran/__linux__/noble/latest \
+            -e RENV_CONFIG_CACHE_ENABLED=FALSE rocker/geospatial:4.6.2 bash -c '
+              apt-get update -qq && apt-get install -y -qq --no-install-recommends default-jdk >/dev/null &&
+              R CMD javareconf >/dev/null && Rscript tools/install_renv.R &&
+              Rscript -e "renv::restore(lockfile = \"renv.lock\", library = .libPaths()[1], prompt = FALSE)" &&
+              Rscript tools/check_lockfile.R' > install.log 2>&1 || true
+          msg="$(tail -n 40 install.log | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
+          echo "::error title=Package install log (last 40 lines)::$msg"
 
       - name: Image size
         run: docker image ls ${{ env.IMAGE_LOCAL }}
