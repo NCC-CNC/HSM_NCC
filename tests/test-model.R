@@ -31,14 +31,19 @@ test_that("select_best_model takes the lowest omission rate, then the highest AU
   expect_equal(nrow(select_best_model(res)), 2)
 })
 
-test_that("remove_na_occurrences drops NA points for <= 50 points only, and signals too few", {
+test_that("remove_na_occurrences drops NA points and same-cell duplicates for any number of points", {
   r <- make_layer(c(rep(NA, 200), rep(1, 200)))  # northern half NA (rows fill from north)
   pts <- data.frame(Longitude = rep(-100.5, 8), Latitude = c(55.1, 55.2, 55.3, 55.4, 55.6, 55.7, 55.8, 55.9))
   kept <- remove_na_occurrences(pts, r, min_points = 3)
-  expect_equal(nrow(kept), 4)
-  expect_named(kept, c("Longitude", "Latitude"))
-  # above the limit the points are returned unchanged
-  expect_equal(nrow(remove_na_occurrences(pts, r, max_points = 5)), 8)
+  expect_equal(kept, pts[1:4, ])
+  # 60 points (above the old 50-point limit): 30 in the NA half are dropped too
+  many <- data.frame(Longitude = -100.975 + 0.05 * rep(0:19, 3)[1:60],
+                     Latitude = rep(c(55.125, 55.375, 55.875), each = 20))
+  expect_equal(nrow(remove_na_occurrences(many, r)), 40)
+  # Same cell (0.05 degree cells): first point kept, extra columns dropped
+  dup <- data.frame(Longitude = c(-100.51, -100.52, -100.41), Latitude = c(55.11, 55.12, 55.11), id = 1:3)
+  kept <- remove_na_occurrences(dup, r, min_points = 1)
+  expect_equal(kept, data.frame(Longitude = c(-100.51, -100.41), Latitude = c(55.11, 55.11)))
   e <- tryCatch(remove_na_occurrences(pts, r, min_points = 5), species_issue = function(e) e)
   expect_s3_class(e, "species_issue")
   expect_equal(e$count, 4)

@@ -63,12 +63,13 @@ model_species <- function(species, cfg, run, start_time, mark) {
   # 4. Predictors: cropped to the study area on the VRM grid, one per correlated group
   predictors <- prepare_predictors(cfg$data_dir, area, occ$land_year, s, mark = mark)
 
-  # 5-6. Background count (fixed, capped at the valid cells in 7); NA occurrences (<= 50 points only)
-  obs_thin <- remove_na_occurrences(occ$thinned, predictors, s$na_removal_max_points, s$min_points)
+  # 5-6. Background count (fixed, capped at the valid cells in 7); the model's points: no NA predictor,
+  # one per cell (every species, step 5b)
+  model_points <- remove_na_occurrences(occ$thinned, predictors, s$min_points)
   mark("5-6 NA removal")
 
   # 7. Occurrence table and background points
-  occ_tab <- occurrence_table(obs_thin, s$crs_wgs84)
+  occ_tab <- occurrence_table(model_points, s$crs_wgs84)
   valid_cells <- valid_predictor_cells(predictors)
   bg <- main_background(cfg$bg_count, predictors, valid_cells, seed)
   mark("7 Background points")
@@ -121,9 +122,10 @@ model_species <- function(species, cfg, run, start_time, mark) {
                                   "CoordinateCleaner", "spThin", "rJava")),
     landcover_year_mode = occ$mode_year,
     landcover_year_used = occ$land_year,
+    occurrence_points_thinned = nrow(occ$thinned),
+    # After section 6 (no NA predictor, one per cell): sets the feature classes and partitions
     occurrence_points = nrow(occ_tab$occs_df),
-    # ENMeval drops occurrences with NA predictors and duplicates within a raster cell, so the
-    # model can use fewer points than occurrence_points (which sets the feature classes)
+    # What ENMeval used; equals occurrence_points since step 5b (kept as a check)
     occurrence_points_model = nrow(model@occs),
     partitions = model_set$partitions,
     n_folds = length(unique(model@occs.grp)),
@@ -143,7 +145,7 @@ model_species <- function(species, cfg, run, start_time, mark) {
   ), output_dir, species)
   write_species_results(output_dir, species, results_row(
     species_name = species, common_landcover_year = occ$mode_year, landcover_year_used = occ$land_year,
-    date_run = date_run, data_point_count = nrow(obs_thin), run_time = run_time,
+    date_run = date_run, data_point_count = nrow(model_points), run_time = run_time,
     auc_value = best$auc.val.avg, or_value = best$or.10p.avg, model_result = label
   ))
   mark("12.3-12.4 Metadata, results")

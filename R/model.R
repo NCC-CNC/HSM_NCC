@@ -1,16 +1,22 @@
 # Sections 5-9: occurrence table, background points, main MaxEnt model (ENMeval), model selection,
 # variable importance and the selected model's prediction.
 
-# Section 6: drops thinned points with any NA predictor, only for species with up to max_points thinned
-# points (2024 rule; step 5b applies it to every species). Signals species_issue() if fewer than
-# min_points remain.
-remove_na_occurrences <- function(obs_thin, predictors, max_points = 50, min_points = 5) {
-  if (nrow(obs_thin) > max_points) return(obs_thin)
-  z <- stats::na.omit(data.frame(obs_thin, raster::extract(predictors, obs_thin)))
+# Section 6: the points the model gets, for every species (step 5b; 2024 did this only up to 50 thinned
+# points and left the rest to ENMeval). Drops points with any NA predictor and keeps one point per
+# predictor cell (the first, as ENMeval does), so the feature-class band, partitions, the "< min_points"
+# check and the reported count all use the model's points. Points sharing a cell have the same values, so
+# the order of the two steps doesn't matter. Signals species_issue() if fewer than min_points remain.
+remove_na_occurrences <- function(obs_thin, predictors, min_points = 5) {
+  obs <- as.data.frame(obs_thin)[, c("Longitude", "Latitude")]
+  vals <- raster::extract(predictors, obs)
+  cells <- raster::cellFromXY(predictors, as.matrix(obs))
+  keep <- stats::complete.cases(vals) & !duplicated(cells)
+  z <- obs[keep, , drop = FALSE]
+  rownames(z) <- NULL
   if (nrow(z) < min_points) {
     species_issue(nrow(z), "Less than 5 observations - unable to run", "Removal of NA observations")
   }
-  dplyr::select(z, "Longitude", "Latitude")
+  z
 }
 
 # Section 7.1: the points as sf (lon-lat) and as a Longitude/Latitude table for ENMeval

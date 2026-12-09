@@ -35,7 +35,6 @@ pipeline_settings <- function(cfg) {
     landcover_years = c(1992, 2022),      # landcover year = mode of observation years, clamped
     thin_km = 1,
     mcp_buffer_m = 100000,                # 100 km around the 100% MCP when there is no range map
-    na_removal_max_points = 50,           # section 6 runs only up to this many thinned points (5b: all)
     collinearity_cutoff = 0.70,
     main_rm = if (cfg$test_mode) c(1) else c(0.5, 1, 2),   # rm grid changed from c(0.05, 0.5, 1) in 2026
     test_kfolds = 3,                      # random k-fold folds in test mode (default 5)
