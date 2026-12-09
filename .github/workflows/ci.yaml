@@ -6,8 +6,6 @@ name: CI
 on:
   pull_request:
   workflow_dispatch:
-  push:
-    branches: [step6-docker]  # temporary, while the image is developed (removed before merging step 6)
 
 permissions:
   contents: read
