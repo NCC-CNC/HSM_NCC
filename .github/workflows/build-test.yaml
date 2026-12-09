@@ -59,7 +59,8 @@ jobs:
               Rscript -e "renv::restore(lockfile = \"renv.lock\", library = .libPaths()[1], prompt = FALSE)" &&
               Rscript tools/check_lockfile.R' > install.log 2>&1 || true
           # One short annotation per line (GitHub keeps up to 10 per step)
-          grep -v '^\s*$' install.log | tail -n 10 | cut -c1-300 | sed 's/%/%25/g; s/::/: :/g' \
+          grep -iE 'error|fail|cannot|unable|not found|no such|undefined symbol|Installing [a-zA-Z]' install.log \
+            | grep -v 'Execution halted' | tail -n 10 | cut -c1-300 | sed 's/%/%25/g; s/::/: :/g' \
             | while IFS= read -r line; do echo "::error::$line"; done
 
       - name: Image size
