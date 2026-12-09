@@ -105,7 +105,7 @@ model_species <- function(species, cfg, run, start_time, mark) {
   threshold_ss <- threshold_sens_spec(prediction, occ_tab$occs, values$bg)
   binary_ss <- binary_map(prediction, threshold_ss)
   mark("11-12 Threshold, RDS")
-  layers <- project_outputs(prediction, uncertainty, binary, binary_ss, s$crs_aeac, national_grid_crs(cfg$data_dir))
+  layers <- project_outputs(prediction, uncertainty, binary, binary_ss, s$crs_aeac, national_grid(cfg$data_dir))
   write_output_rasters(layers, output_dir, species)
   mark("11-12 Project, write rasters")
 

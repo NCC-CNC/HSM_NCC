@@ -46,22 +46,34 @@ write_species_rds <- function(occs, prediction, output_dir, species) {
 }
 
 # Continuous (bilinear) and binary (nearest neighbour) layers reprojected at 1000 m: to Albers for
-# calculations and to the national grid's CRS for delivery (not aligned to its cells; open question).
-# binary: 10th-percentile map; binary_ss: maximum sensitivity + specificity map.
-project_outputs <- function(prediction, uncertainty, binary, binary_ss, crs_aeac, nat_grid_crs) {
+# calculations, and onto the national grid's cells for delivery (step 5b, decided 2026-12-09: same CRS,
+# resolution and cell origin as Data/national_grid/constant_grid.tif, extent = the species' extent snapped
+# outwards to those cells, so maps of different species stack cell for cell; nothing outside the grid's own
+# extent is cut off). binary: 10th-percentile map; binary_ss: maximum sensitivity + specificity map.
+project_outputs <- function(prediction, uncertainty, binary, binary_ss, crs_aeac, nat_grid) {
   proj <- function(r, crs, method) raster::projectRaster(r, crs = crs, res = 1000, method = method)
+  template <- national_grid_template(prediction, nat_grid)
+  to_grid <- function(r, method) raster::projectRaster(r, to = template, method = method)
   list(continuous_aeac = proj(prediction, crs_aeac, "bilinear"),
        uncertainty_aeac = proj(uncertainty, crs_aeac, "bilinear"),
        binary_aeac = proj(binary, crs_aeac, "ngb"),
        binary_ss_aeac = proj(binary_ss, crs_aeac, "ngb"),
-       continuous_nat = proj(prediction, nat_grid_crs, "bilinear"),
-       uncertainty_nat = proj(uncertainty, nat_grid_crs, "bilinear"),
-       binary_nat = proj(binary, nat_grid_crs, "ngb"),
-       binary_ss_nat = proj(binary_ss, nat_grid_crs, "ngb"))
+       continuous_nat = to_grid(prediction, "bilinear"),
+       uncertainty_nat = to_grid(uncertainty, "bilinear"),
+       binary_nat = to_grid(binary, "ngb"),
+       binary_ss_nat = to_grid(binary_ss, "ngb"))
 }
 
-national_grid_crs <- function(data_dir) {
-  raster::proj4string(raster::raster(file.path(data_dir, "Data", "national_grid", "constant_grid.tif")))
+# Empty layer on the national grid's cells covering r's extent (projected to the grid's CRS)
+national_grid_template <- function(r, nat_grid) {
+  ext <- raster::extent(raster::projectExtent(r, raster::crs(nat_grid)))
+  raster::raster(raster::alignExtent(ext, nat_grid, snap = "out"), res = raster::res(nat_grid),
+                 crs = raster::crs(nat_grid))
+}
+
+# The national grid (header only; its values are not read)
+national_grid <- function(data_dir) {
+  raster::raster(file.path(data_dir, "Data", "national_grid", "constant_grid.tif"))
 }
 
 # Continuous and uncertainty as float32 (as in 2024), binary as unsigned integer

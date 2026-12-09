@@ -77,3 +77,18 @@ test_that("coefficient_of_variation matches raster::cv (sample sd, NA if any lay
   expect_equal(is.na(got), is.na(ref))
   expect_lt(max(abs(got - ref), na.rm = TRUE), 1e-10)
 })
+
+test_that("national_grid_template lines up with the national grid's cells and covers the layer", {
+  # A 10 x 10 corner of the grid (as in the fixtures): only CRS, resolution and origin matter
+  nat <- raster::raster(nrows = 10, ncols = 10, xmn = -2500000, xmx = -2490000, ymn = 4890000, ymx = 4900000,
+                        crs = "+proj=aea +lat_0=40 +lon_0=-96 +lat_1=50 +lat_2=70 +x_0=0 +y_0=0 +datum=WGS84 +units=m")
+  r <- make_layer(seq_len(400))  # 1 x 1 degree near 55.5 N, 100.5 W: far outside that corner
+  t <- national_grid_template(r, nat)
+  expect_equal(raster::res(t), c(1000, 1000))
+  expect_equal(raster::origin(t), raster::origin(nat))
+  expect_true(raster::compareCRS(t, nat))
+  covered <- raster::extent(raster::projectExtent(r, raster::crs(nat)))
+  expect_true(raster::xmin(t) <= raster::xmin(covered) && raster::xmax(t) >= raster::xmax(covered) &&
+                raster::ymin(t) <= raster::ymin(covered) && raster::ymax(t) >= raster::ymax(covered))
+  expect_lt(raster::xmax(t) - raster::xmax(covered), 1000)  # snapped by less than one cell
+})
