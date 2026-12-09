@@ -14,11 +14,10 @@ RUN apt-get update \
 # serves Linux binaries, so most packages need no compiling. Own layer: cached until renv.lock changes.
 WORKDIR /opt/hsm
 COPY renv.lock renv.lock
-COPY tools/check_lockfile.R tools/check_lockfile.R
+COPY tools/check_lockfile.R tools/install_renv.R tools/
 ENV RENV_CONFIG_REPOS_OVERRIDE=https://packagemanager.posit.co/cran/__linux__/noble/latest \
     RENV_CONFIG_CACHE_ENABLED=FALSE
-RUN Rscript -e 'v <- jsonlite::read_json("renv.lock")$Packages$renv$Version; \
-      remotes::install_version("renv", v, repos = Sys.getenv("RENV_CONFIG_REPOS_OVERRIDE"), upgrade = "never")' \
+RUN Rscript tools/install_renv.R \
   && Rscript -e 'renv::restore(lockfile = "renv.lock", library = .libPaths()[1], prompt = FALSE)' \
   && Rscript tools/check_lockfile.R
 
