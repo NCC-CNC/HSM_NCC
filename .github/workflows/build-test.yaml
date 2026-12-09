@@ -58,8 +58,9 @@ jobs:
               R CMD javareconf >/dev/null && Rscript tools/install_renv.R &&
               Rscript -e "renv::restore(lockfile = \"renv.lock\", library = .libPaths()[1], prompt = FALSE)" &&
               Rscript tools/check_lockfile.R' > install.log 2>&1 || true
-          msg="$(tail -n 40 install.log | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
-          echo "::error title=Package install log (last 40 lines)::$msg"
+          # One short annotation per line (GitHub keeps up to 10 per step)
+          grep -v '^\s*$' install.log | tail -n 10 | cut -c1-300 | sed 's/%/%25/g; s/::/: :/g' \
+            | while IFS= read -r line; do echo "::error::$line"; done
 
       - name: Image size
         run: docker image ls ${{ env.IMAGE_LOCAL }}
