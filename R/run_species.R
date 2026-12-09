@@ -117,6 +117,7 @@ model_species <- function(species, cfg, run, start_time, mark) {
     species = species,
     date_run = date_run,
     git_commit = git_commit(run$repo_dir),
+    container_image = container_image(),
     test_mode = cfg$test_mode,
     seed = seed,
     java_heap = cfg$java_heap,
