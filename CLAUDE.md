@@ -81,7 +81,7 @@ More efficient:
 ## Target environment
 
 - GCP project: `hip-computer-400213`; region: `northamerica-northeast2` (Toronto; old VMs in zone `northamerica-northeast2-b`)
-- Bucket: `gs://<bucket>/` with `config/`, `occurrences/`, `predictors/vYYYY-MM/`, `outputs/`
+- Bucket: `gs://ncc-hsm-sdm/` (name chosen 2026-12-09, not created yet: step 7; region `northamerica-northeast2`) with `config/`, `occurrences/`, `predictors/vYYYY-MM/`, `outputs/`
 - Artifact Registry image: `northamerica-northeast2-docker.pkg.dev/hip-computer-400213/sdm/sdm:<commit-sha>`
 - Current predictor version: `<vYYYY-MM>`
 - Container: Linux, `rocker/geospatial` base, Java for `maxent.jar`, packages from `renv.lock`. No package installs at run time.
