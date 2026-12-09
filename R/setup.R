@@ -47,9 +47,11 @@ pipeline_settings <- function(cfg) {
 }
 
 # Output folders under cfg$output_dir
-output_subdirs <- c("Continuous_Results", "Binary_Results", "Results_for_calculations", "Variable Importance",
-                    "RDS/Occs", "RDS/Model Predictions", "Model_stats/species", "Model_issues/species",
-                    "Model_errors", "Run_metadata", "Profiling", "temp_HMs_to_REMOVE")
+# Binary maps at maximum sensitivity + specificity (step 5b)
+binary_ss_dir <- "binary_results_sensitivity_specificity"
+output_subdirs <- c("Continuous_Results", "Binary_Results", binary_ss_dir, "Results_for_calculations",
+                    "Variable Importance", "RDS/Occs", "RDS/Model Predictions", "Model_stats/species",
+                    "Model_issues/species", "Model_errors", "Run_metadata", "Profiling", "temp_HMs_to_REMOVE")
 
 # Creates the output folders and sets raster's temp folder. Returns the temp folder.
 setup_run <- function(cfg) {

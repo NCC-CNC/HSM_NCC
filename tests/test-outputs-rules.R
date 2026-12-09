@@ -19,8 +19,35 @@ test_that("quality_label covers all six AUC/OR combinations and the boundary val
   expect_error(quality_label(NA, 0.3))
 })
 
-test_that("binarize: at or below the threshold is 0, above is 1, NA stays NA", {
-  expect_equal(binarize(c(0.1, 0.3, 0.30001, NA), 0.3), c(0, 0, 1, NA))
+test_that("binarize: below the threshold is 0, at or above is 1, NA stays NA", {
+  expect_equal(binarize(c(0.1, 0.29999, 0.3, 0.30001, NA), 0.3), c(0, 0, 1, 1, NA))
+})
+
+# Points on the rows of a layer whose rows have values 0.05 (north) .. 1 (south)
+row_layer <- function() make_layer(rep(seq(0.05, 1, by = 0.05), each = 20))
+points_at <- function(values) data.frame(Longitude = -100.5, Latitude = 56 - (round(values / 0.05) - 0.5) * 0.05)
+
+test_that("threshold_sens_spec maximizes sensitivity + specificity, ties to the lowest threshold", {
+  r <- row_layer()
+  occs <- sf::st_as_sf(points_at(c(0.4, 0.45, 0.5, 0.55, 0.6)), coords = c("Longitude", "Latitude"), crs = 4326)
+  bg <- points_at(seq(0.05, 0.5, by = 0.05))
+  # t = 0.40: sensitivity 5/5, specificity 7/10 (best); t = 0.45: 4/5 + 8/10; t = 0.35: 5/5 + 6/10
+  expect_equal(threshold_sens_spec(r, occs, bg), 0.40)
+  # t = 0.5 and t = 0.6 both give 1.5: the lower wins
+  occs <- sf::st_as_sf(points_at(c(0.5, 0.6)), coords = c("Longitude", "Latitude"), crs = 4326)
+  expect_equal(threshold_sens_spec(r, occs, points_at(c(0.4, 0.55))), 0.5)
+})
+
+test_that("threshold_sens_spec matches predicts::pa_evaluate's max_spec_sens within its 1e-4 offset", {
+  set.seed(1)
+  r <- make_layer(stats::runif(400))
+  cells <- sample(400, 260)
+  xy <- raster::xyFromCell(r, cells)
+  pts <- data.frame(Longitude = xy[, 1], Latitude = xy[, 2])
+  occs <- sf::st_as_sf(pts[1:60, ], coords = c("Longitude", "Latitude"), crs = 4326)
+  bg <- pts[61:260, ]
+  ref <- predicts::pa_evaluate(raster::extract(r, occs), raster::extract(r, as.matrix(bg)))@thresholds$max_spec_sens
+  expect_lt(abs(threshold_sens_spec(r, occs, bg) - ref), 1.0001e-4)
 })
 
 test_that("threshold_10p is the value at position ceiling(10%) of the sorted predictions at the points", {
@@ -33,11 +60,11 @@ test_that("threshold_10p is the value at position ceiling(10%) of the sorted pre
   expect_equal(threshold_10p(r, occs), 0.10)
 })
 
-test_that("results_row has the 2024 column names, all as text", {
+test_that("results_row has the 2024 column names then threshold_sens_spec, all as text", {
   row <- results_row("Genus species", 2015, 2015, "2026-12-08", 40, as.difftime(0.5, units = "hours"), 0.8, 0.2,
-                     "model informative, no issues")
+                     "model informative, no issues", 0.42)
   expect_named(row, c("species_name", "common_landcover_year", "landcover_year_used", "date_run",
-                      "data_point_count", "run_time", "auc_value", "or_value", "model_result"))
+                      "data_point_count", "run_time", "auc_value", "or_value", "model_result", "threshold_sens_spec"))
   expect_true(all(vapply(row, is.character, logical(1))))
   expect_equal(row$run_time, "0.5")
 })

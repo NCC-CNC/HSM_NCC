@@ -97,12 +97,15 @@ model_species <- function(species, cfg, run, start_time, mark) {
                                       mark = mark)
   mark("10.3 Uncertainty CV")
 
-  # 11-12. Threshold, projections, rasters
+  # 11-12. Thresholds (10th percentile; maximum sensitivity + specificity against the main model's
+  # background points), binary maps, projections, rasters
   write_species_rds(occ_tab$occs, prediction, output_dir, species)
   threshold <- threshold_10p(prediction, occ_tab$occs)
   binary <- binary_map(prediction, threshold)
+  threshold_ss <- threshold_sens_spec(prediction, occ_tab$occs, values$bg)
+  binary_ss <- binary_map(prediction, threshold_ss)
   mark("11-12 Threshold, RDS")
-  layers <- project_outputs(prediction, uncertainty, binary, s$crs_aeac, national_grid_crs(cfg$data_dir))
+  layers <- project_outputs(prediction, uncertainty, binary, binary_ss, s$crs_aeac, national_grid_crs(cfg$data_dir))
   write_output_rasters(layers, output_dir, species)
   mark("11-12 Project, write rasters")
 
@@ -138,6 +141,7 @@ model_species <- function(species, cfg, run, start_time, mark) {
     selected_fc = as.character(best$fc),
     selected_rm = as.numeric(as.character(best$rm)),
     threshold_10p = threshold,
+    threshold_sens_spec = threshold_ss,
     auc_val_avg = best$auc.val.avg,
     or_10p_avg = best$or.10p.avg,
     quality_label = label,
@@ -146,7 +150,8 @@ model_species <- function(species, cfg, run, start_time, mark) {
   write_species_results(output_dir, species, results_row(
     species_name = species, common_landcover_year = occ$mode_year, landcover_year_used = occ$land_year,
     date_run = date_run, data_point_count = nrow(model_points), run_time = run_time,
-    auc_value = best$auc.val.avg, or_value = best$or.10p.avg, model_result = label
+    auc_value = best$auc.val.avg, or_value = best$or.10p.avg, model_result = label,
+    threshold_sens_spec = threshold_ss
   ))
   mark("12.3-12.4 Metadata, results")
   invisible(NULL)

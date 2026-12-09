@@ -1,4 +1,4 @@
-# Sections 11-12: threshold, binary map, projections, written rasters and RDS files, quality label,
+# Sections 11-12: thresholds, binary maps, projections, written rasters and RDS files, quality label,
 # results row and run metadata.
 
 # 10th-percentile training-presence value: the prediction at the occurrence points, sorted, value number
@@ -9,9 +9,27 @@ threshold_10p <- function(prediction, occs) {
   sort(vals)[ceiling(length(vals) * 0.1)]
 }
 
-# 0 at or below the threshold, 1 above, NA stays NA. (Step 5b changes this to x < threshold -> 0.)
+# Maximum sensitivity + specificity (maxSSS; Liu et al. 2005, 2013), decided 2026-12-09. Sensitivity: share
+# of the model's occurrence points with prediction >= t; specificity: share of the main model's background
+# points with prediction < t (no true absences). Every observed prediction value is a candidate t; ties go
+# to the lowest t. Same rule as predicts::pa_evaluate()'s max_spec_sens, but exact (predicts shifts the
+# candidates by 1e-4 and uses quantiles above 1000 points). bg: Longitude/Latitude table.
+threshold_sens_spec <- function(prediction, occs, bg) {
+  p <- raster::extract(prediction, occs)
+  a <- raster::extract(prediction, as.matrix(as.data.frame(bg)[, c("Longitude", "Latitude")]))
+  p <- sort(p[!is.na(p)])
+  a <- sort(a[!is.na(a)])
+  t <- sort(unique(c(p, a)))
+  # findInterval(left.open = TRUE) counts the values strictly below each t
+  sens <- 1 - findInterval(t, p, left.open = TRUE) / length(p)
+  spec <- findInterval(t, a, left.open = TRUE) / length(a)
+  t[which.max(sens + spec)]
+}
+
+# Presence (1) at or above the threshold, 0 below, NA stays NA (step 5b; 2024 classed cells equal to the
+# threshold as 0)
 binarize <- function(x, threshold) {
-  ifelse(x <= threshold, 0, ifelse(x > threshold, 1, NA))
+  ifelse(x >= threshold, 1, 0)
 }
 
 binary_map <- function(prediction, threshold) {
@@ -29,14 +47,17 @@ write_species_rds <- function(occs, prediction, output_dir, species) {
 
 # Continuous (bilinear) and binary (nearest neighbour) layers reprojected at 1000 m: to Albers for
 # calculations and to the national grid's CRS for delivery (not aligned to its cells; open question).
-project_outputs <- function(prediction, uncertainty, binary, crs_aeac, nat_grid_crs) {
+# binary: 10th-percentile map; binary_ss: maximum sensitivity + specificity map.
+project_outputs <- function(prediction, uncertainty, binary, binary_ss, crs_aeac, nat_grid_crs) {
   proj <- function(r, crs, method) raster::projectRaster(r, crs = crs, res = 1000, method = method)
   list(continuous_aeac = proj(prediction, crs_aeac, "bilinear"),
        uncertainty_aeac = proj(uncertainty, crs_aeac, "bilinear"),
        binary_aeac = proj(binary, crs_aeac, "ngb"),
+       binary_ss_aeac = proj(binary_ss, crs_aeac, "ngb"),
        continuous_nat = proj(prediction, nat_grid_crs, "bilinear"),
        uncertainty_nat = proj(uncertainty, nat_grid_crs, "bilinear"),
-       binary_nat = proj(binary, nat_grid_crs, "ngb"))
+       binary_nat = proj(binary, nat_grid_crs, "ngb"),
+       binary_ss_nat = proj(binary_ss, nat_grid_crs, "ngb"))
 }
 
 national_grid_crs <- function(data_dir) {
@@ -55,6 +76,9 @@ write_output_rasters <- function(layers, output_dir, species) {
   write(layers$continuous_aeac, out("Results_for_calculations", "_continuous"), "FLT4S")
   write(layers$uncertainty_aeac, out("Results_for_calculations", "_uncertainty"), "FLT4S")
   write(layers$binary_aeac, out("Results_for_calculations", "_binary"), "INT4U")
+  # Sensitivity + specificity binaries: same names as the 10th-percentile ones, both in one folder
+  write(layers$binary_ss_nat, out(binary_ss_dir, ""), "INT4U")
+  write(layers$binary_ss_aeac, out(binary_ss_dir, "_binary"), "INT4U")
 }
 
 # Quality label from validation AUC and omission rate. AUC >= 0.75 is informative; OR <= 0.25 normal,
@@ -78,12 +102,13 @@ quality_label <- function(auc, or) {
   label
 }
 
-# One-row results table, same columns as Results_2024/Model_stats/Reported_model_results.csv.
+# One-row results table: the columns of Results_2024/Model_stats/Reported_model_results.csv, then
+# threshold_sens_spec (step 5b).
 # cbind() makes every value text, as in 2024.
 results_row <- function(species_name, common_landcover_year, landcover_year_used, date_run, data_point_count,
-                        run_time, auc_value, or_value, model_result) {
+                        run_time, auc_value, or_value, model_result, threshold_sens_spec) {
   data.frame(cbind(species_name, common_landcover_year, landcover_year_used, date_run, data_point_count,
-                   run_time, auc_value, or_value, model_result))
+                   run_time, auc_value, or_value, model_result, threshold_sens_spec))
 }
 
 # One JSON per species: settings, counts and results only, never coordinates
