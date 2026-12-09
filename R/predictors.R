@@ -23,11 +23,17 @@ landcover_layers <- data.frame(
 )
 landcover_stack_order <- c("Bare_areas", "Cropland", "Grassland", "Flooded_vegetation", "Other_vegetation",
                            "Snow_and_ice", "Tree_cover", "Urban_areas")
-
-# BIOCLIM layer names as the 2024 code produced them (known bug, fixed in roadmap step 5b): every
-# names() call assigned to bio_1, so bio_1 ends up with bio_19's name and bio_2-19 keep their file names.
+# BIOCLIM layer names: WorldClim's names for bio_1 .. bio_19 (step 5b). The 2024 code assigned every name
+# to bio_1, so bio_1 was labelled "Precipitation of Coldest Quarter", bio_2-19 kept their file names, and
+# bio_7 was listed as "Min Temperature of Coldest Month" instead of Temperature Annual Range.
 bioclim_layer_names <- function() {
-  c("Precipitation of Coldest Quarter", paste0("wc2.1_30s_bio_", 2:19))
+  c("Annual_Mean_Temperature", "Mean_Diurnal_Range", "Isothermality", "Temperature_Seasonality",
+    "Max_Temperature_of_Warmest_Month", "Min_Temperature_of_Coldest_Month", "Temperature_Annual_Range",
+    "Mean_Temperature_of_Wettest_Quarter", "Mean_Temperature_of_Driest_Quarter",
+    "Mean_Temperature_of_Warmest_Quarter", "Mean_Temperature_of_Coldest_Quarter", "Annual_Precipitation",
+    "Precipitation_of_Wettest_Month", "Precipitation_of_Driest_Month", "Precipitation_Seasonality",
+    "Precipitation_of_Wettest_Quarter", "Precipitation_of_Driest_Quarter", "Precipitation_of_Warmest_Quarter",
+    "Precipitation_of_Coldest_Quarter")
 }
 
 crop_mask <- function(r, area) raster::mask(raster::crop(r, area), area)
@@ -52,9 +58,10 @@ read_topography <- function(data_dir, area) {
 read_bioclim <- function(data_dir, area, template) {
   layers <- lapply(1:19, function(k) {
     f <- file.path(data_dir, "bioclim_t", "climate", "wc2.1_30s", paste0("wc2.1_30s_bio_", k, ".tif"))
-    raster::resample(crop_mask(raster::raster(f), area), template, method = "ngb")
+    r <- raster::resample(crop_mask(raster::raster(f), area), template, method = "ngb")
+    names(r) <- bioclim_layer_names()[k]
+    r
   })
-  names(layers[[1]]) <- bioclim_layer_names()[1]
   layers
 }
 

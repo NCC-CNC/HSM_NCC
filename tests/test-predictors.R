@@ -6,11 +6,12 @@ named_layer <- function(value, name) {
   r
 }
 
-test_that("BIOCLIM names reproduce the 2024 behaviour (bug kept until step 5b)", {
+test_that("BIOCLIM names are WorldClim's names for bio_1 .. bio_19 (2024 bug fixed in step 5b)", {
   n <- bioclim_layer_names()
-  expect_length(n, 19)
-  expect_equal(n[1], "Precipitation of Coldest Quarter")
-  expect_equal(n[2:19], paste0("wc2.1_30s_bio_", 2:19))
+  expect_length(unique(n), 19)
+  expect_equal(n[c(1, 7, 12, 19)], c("Annual_Mean_Temperature", "Temperature_Annual_Range", "Annual_Precipitation",
+                                     "Precipitation_of_Coldest_Quarter"))
+  expect_equal(make.names(n), n)  # valid names: raster and MaxEnt keep them as they are
 })
 
 test_that("stack_predictors keeps the 2024 order and drops all-zero fPAR and landcover layers", {
