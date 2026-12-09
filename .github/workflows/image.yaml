@@ -1,0 +1,24 @@
+# Builds and tests the image after a push to batch-automation and, if every check passes, pushes it to
+# Artifact Registry as .../sdm/sdm:<commit sha> (the tag Cloud Batch jobs use). The only workflow with
+# GCP access: Workload Identity Federation, allowed for this repository and branch only, with a service
+# account that can only write images to the sdm repository (setup steps in CLAUDE.md).
+name: image
+
+on:
+  push:
+    branches: [batch-automation]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write  # lets GitHub prove its identity to Google Cloud (no stored keys)
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-test-push:
+    uses: ./.github/workflows/build-test.yaml
+    with:
+      push: true

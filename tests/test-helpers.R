@@ -96,3 +96,10 @@ test_that("the cutoff is |r| >= 0.70", {
   expect_length(select_noncollinear(s, cutoff = 0.70), 1)
   expect_length(select_noncollinear(s, cutoff = 0.90), 2)
 })
+
+test_that("container_image reads SDM_IMAGE, NA when unset or 'unknown'", {
+  withr::with_envvar(c(SDM_IMAGE = "region-docker.pkg.dev/project/sdm/sdm:abc123"),
+                     expect_equal(container_image(), "region-docker.pkg.dev/project/sdm/sdm:abc123"))
+  withr::with_envvar(c(SDM_IMAGE = NA), expect_true(is.na(container_image())))
+  withr::with_envvar(c(SDM_IMAGE = "unknown"), expect_true(is.na(container_image())))
+})

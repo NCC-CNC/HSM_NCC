@@ -1,6 +1,6 @@
-# Checks for pull requests: lint, unit tests and the smoke test must all pass (the smoke test has been
-# blocking since 2026-12-04, when Linux matched the Windows reference on the first CI run).
-# No secrets or GCP access. The smoke test uses only the committed fixture species (non-sensitive).
+# Checks for pull requests: the Docker image is built and lint, unit tests and the smoke test run inside
+# it (build-test.yaml); all must pass. No secrets or GCP access here: this workflow never pushes images
+# (image.yaml does, only after a push to batch-automation).
 name: CI
 
 on:
@@ -14,67 +14,8 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  # R packages for the pipeline, tests and lint. Binaries from the date-pinned package snapshot of
-  # the rocker image (renv replaces this list in step 6).
-  R_PACKAGES: >-
-    raster sf terra sp dplyr readr countrycode CoordinateCleaner spThin rnaturalearthdata
-    dismo ENMeval predicts adehabitatHR rJava jsonlite testthat withr lintr rmarkdown knitr
-  SDM_GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
-
 jobs:
-  lint:
-    runs-on: ubuntu-latest
-    container: rocker/geospatial:4.6.2  # same R version as local development
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install R packages
-        run: install2.r --error --skipinstalled $R_PACKAGES
-      - name: Lint (config in .lintr)
-        run: Rscript -e 'l <- lintr::lint_dir("."); print(l); if (length(l) > 0) quit(status = 1)'
-
-  unit-tests:
-    runs-on: ubuntu-latest
-    container: rocker/geospatial:4.6.2
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install R packages
-        run: install2.r --error --skipinstalled $R_PACKAGES
-      - name: Unit tests (the smoke test skips itself)
-        run: Rscript -e 'testthat::test_dir("tests", stop_on_failure = TRUE)'
-
-  smoke-test:
-    runs-on: ubuntu-latest
-    container: rocker/geospatial:4.6.2
-    timeout-minutes: 45
-    env:
-      SDM_RUN_SMOKE: "true"
-      SDM_SMOKE_DIR: ${{ github.workspace }}/smoke-outputs
-      # maxent.jar 3.4.3 (the version used in 2024 and locally), from the open-source MaxEnt repo,
-      # pinned to a commit and checked against the jar's sha256
-      MAXENT_URL: https://raw.githubusercontent.com/mrmaxent/Maxent/a868065dfc434ec6cce234b13567ec59d5349972/ArchivedReleases/3.4.3/maxent.jar
-      MAXENT_SHA256: a41461347698f492cf4123eaf368628fb9e80881858df555678f108cb3efa797
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install Java
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends default-jdk curl ca-certificates
-          R CMD javareconf
-      - name: Install R packages
-        run: install2.r --error --skipinstalled $R_PACKAGES
-      - name: Install maxent.jar into predicts
-        run: |
-          dest="$(Rscript -e 'cat(system.file("java", package = "predicts"))')"
-          curl -sSfL -o "$dest/maxent.jar" "$MAXENT_URL"
-          echo "$MAXENT_SHA256  $dest/maxent.jar" | sha256sum -c -
-      - name: Unit tests and smoke test
-        run: Rscript -e 'testthat::test_dir("tests", stop_on_failure = TRUE)'
-      - name: Upload smoke logs and outputs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: smoke-outputs
-          path: smoke-outputs
-          if-no-files-found: ignore
-          retention-days: 14
+  build-test:
+    uses: ./.github/workflows/build-test.yaml
+    with:
+      push: false

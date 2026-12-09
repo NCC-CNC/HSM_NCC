@@ -53,6 +53,12 @@ git_commit <- function(repo_dir) {
   if (length(commit) == 1 && grepl("^[0-9a-f]{40}$", commit)) commit else NA_character_
 }
 
+# Container image the run used: SDM_IMAGE, set in the Docker image at build time; NA outside a container
+container_image <- function() {
+  image <- Sys.getenv("SDM_IMAGE", "")
+  if (image %in% c("", "unknown")) NA_character_ else image
+}
+
 # Named list of installed package versions (NA if a package is not installed)
 package_versions <- function(packages) {
   stats::setNames(lapply(packages, function(p) {

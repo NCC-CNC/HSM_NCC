@@ -104,3 +104,10 @@ Effect on full runs (normal mode, compared with the step 5 run of the same code 
 | Sens+spec threshold, presence area | 0.442, 13,415 km² (63% of the 10p area) | 0.317, 545,584 km² (51%) |
 
 The maximum sensitivity + specificity maps are about half to two-thirds the size of the 10th-percentile maps: the 10th-percentile rule accepts 10% omission of training points and so sets a lower threshold. National-grid files checked: same origin, resolution and CRS as `constant_grid.tif`.
+
+### Step 6: renv.lock and Docker image (2026-12-09, no change to results)
+
+- **Package versions pinned** in `renv.lock`: 194 packages (pipeline, tests, lint, report, with dependencies), snapshot of the Windows library that made every test and reference output. R 4.6.2. Key versions: ENMeval 2.0.6, predicts 0.2.2, dismo 1.3-16, terra 1.9-60, raster 3.6-32, sf 1.1-3, sp 2.2-4, CoordinateCleaner 3.0.1, spThin 0.2.0, rJava 1.0-18, adehabitatHR 0.4.22, dplyr 1.2.1; maxent.jar 3.4.3.
+- **Docker image** (`Dockerfile`): rocker/r-ver 4.6.2 on Ubuntu 26.04 with Ubuntu's GDAL/PROJ/GEOS (the previous CI base, rocker/geospatial, has its own GDAL build that the binary packages can't load). The smoke test inside the image matches the existing reference, so the Ubuntu GDAL gives the same fixture outputs as Windows.
+- `run_metadata.json` gains `container_image` (the image the run used; NA outside a container).
+- CI builds the image and runs every check inside it; `image.yaml` pushes tested images to Artifact Registry (`sdm:<commit sha>`) after the one-time GCP setup (docs/gcp_image_push_setup.md).

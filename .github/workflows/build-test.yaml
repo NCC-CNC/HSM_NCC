@@ -1,0 +1,110 @@
+# Builds the Docker image and runs every check inside it: lockfile versions, lint, unit tests and the smoke
+# test (fixture species only, non-sensitive). Called by ci.yaml (pull requests: never pushes) and image.yaml
+# (pushes to Artifact Registry). The push step only runs when the caller asks for it and the GCP variables
+# exist; it authenticates with Workload Identity Federation (no keys stored anywhere).
+name: build-test
+
+on:
+  workflow_call:
+    inputs:
+      push:
+        description: Push the tested image to Artifact Registry
+        type: boolean
+        default: false
+
+env:
+  IMAGE_LOCAL: hsm-sdm:ci
+  REGISTRY: northamerica-northeast2-docker.pkg.dev
+  IMAGE_REMOTE: northamerica-northeast2-docker.pkg.dev/hip-computer-400213/sdm/sdm
+  GIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      # The rocker/geospatial image plus packages is several GB; the runner's default free space is tight
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build image
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: ${{ env.IMAGE_LOCAL }}
+          build-args: |
+            GIT_COMMIT=${{ env.GIT_SHA }}
+            IMAGE_TAG=${{ env.IMAGE_REMOTE }}:${{ env.GIT_SHA }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Build logs are only visible to signed-in users; on failure, repeat the package install in the base
+      # image and post the end of its output as an annotation (readable through the public API)
+      - name: Show package install error
+        if: failure() && steps.build.outcome == 'failure'
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w -e RENV_CONFIG_CACHE_ENABLED=FALSE rocker/r-ver:4.6.2 bash -c '
+              . /etc/os-release &&
+              export RENV_CONFIG_REPOS_OVERRIDE="https://packagemanager.posit.co/cran/__linux__/${VERSION_CODENAME}/latest" &&
+              sh tools/install_system_deps.sh && Rscript tools/install_renv.R &&
+              Rscript -e "renv::restore(lockfile = \"renv.lock\", library = .libPaths()[1], prompt = FALSE)" &&
+              Rscript tools/check_lockfile.R' > install.log 2>&1 || true
+          # One short annotation per line (GitHub keeps up to 10 per step)
+          grep -iE 'error|fail|cannot|unable|not found|no such|undefined symbol|Installing [a-zA-Z]' install.log \
+            | grep -v 'Execution halted' | tail -n 10 | cut -c1-300 | sed 's/%/%25/g; s/::/: :/g' \
+            | while IFS= read -r line; do echo "::error::$line"; done
+
+      - name: Image size
+        run: echo "::notice title=Image size::$(docker image ls --format '{{.Size}}' ${{ env.IMAGE_LOCAL }})"
+
+      - name: Package versions match renv.lock
+        run: docker run --rm ${{ env.IMAGE_LOCAL }} Rscript tools/check_lockfile.R
+
+      - name: Lint (config in .lintr)
+        run: >-
+          docker run --rm ${{ env.IMAGE_LOCAL }}
+          Rscript -e 'l <- lintr::lint_dir("."); print(l); if (length(l) > 0) quit(status = 1)'
+
+      - name: Unit tests and smoke test
+        run: |
+          mkdir -p smoke-outputs
+          docker run --rm -e SDM_RUN_SMOKE=true -e SDM_SMOKE_DIR=/smoke-outputs \
+            -v "$PWD/smoke-outputs:/smoke-outputs" ${{ env.IMAGE_LOCAL }} \
+            Rscript -e 'testthat::test_dir("tests", stop_on_failure = TRUE)'
+
+      - name: Upload smoke logs and outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-outputs
+          path: smoke-outputs
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Authenticate to Google Cloud
+        id: auth
+        if: inputs.push && vars.GCP_WIF_PROVIDER != '' && vars.GCP_PUSH_SA != ''
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_PUSH_SA }}
+          token_format: access_token
+
+      - name: Push image to Artifact Registry
+        if: steps.auth.outcome == 'success'
+        run: |
+          echo "${{ steps.auth.outputs.access_token }}" | docker login -u oauth2accesstoken --password-stdin "$REGISTRY"
+          docker tag "$IMAGE_LOCAL" "$IMAGE_REMOTE:$GIT_SHA"
+          docker push "$IMAGE_REMOTE:$GIT_SHA"
+
+      - name: Push skipped
+        if: inputs.push && steps.auth.outcome != 'success'
+        run: echo "::notice::Image not pushed - GCP_WIF_PROVIDER / GCP_PUSH_SA repository variables are not set yet"
