@@ -45,6 +45,8 @@
 ### Methods decisions (2026-12-03, not yet in the code)
 - **MCP buffer: 100 km, unchanged (decision, README corrected)**. The 2024 code buffered the MCP by 100 km; the README said 10 km. Kept at 100 km and the README now says 100 km. No change to results.
 - **To implement in step 5b (will change results)**, after the step 4–5 refactor so those steps still match the current reference:
+  - **Model-selection tie-break (decided 2026-12-09)**: selection stays lowest 10th-percentile omission rate, then highest validation AUC (AICc not used). Models tied on both will be resolved by preferring the simpler model (fewest feature classes, then highest rm), so exactly one model is selected (2024: the run failed on such ties).
+  - **Second binary map (decided 2026-12-09)**: a binary map thresholded at maximum sensitivity + specificity (training presences vs background) will be written next to the 10th-percentile map, with its threshold reported.
   - **Binary threshold**: cells equal to the 10th-percentile training-presence value will become 1 (`x < threshold` → 0; 2024: `x <= threshold` → 0).
   - **NA removal for all species**: section 6 will drop points with NA predictors for every species (2024: only ≤50 thinned points; larger species had them dropped silently by ENMeval, after the feature classes and reported count were set).
   - **One point per predictor cell**: same-cell duplicates will be removed in section 6 (2024: ENMeval dropped them silently), so the feature-class band, partition method, "<5 points" check and reported count use the points the model gets.
