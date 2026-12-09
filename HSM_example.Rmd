@@ -3,59 +3,58 @@ title: "Habitat Suitability Models"
 author: "Juan Zuloaga, Nikol Dimitrov, Richard Schuster, Andrew Gonzalez"
 date: "`r format(Sys.time(), '%d %B, %Y')`"
 output: html_document
+params:
+  species: "Lepus europaeus"
+  output_dir: "C:/HSM_dev_outputs"
 ---
 
-```{r setup, include=FALSE}
+<!-- Report for one modelled species, read from the pipeline's saved outputs (run_pipeline.R), so it knits
+on its own. Knit with, for example:
+rmarkdown::render("HSM_example.Rmd", params = list(species = "Lepus europaeus",
+                                                    output_dir = "C:/HSM_dev_outputs/run1"))
+The occurrence map shows point locations: only knit it for non-sensitive species, and don't share the
+HTML for species at risk. -->
+
+```{r setup, include = FALSE}
 knitr::opts_chunk$set(echo = TRUE)
-
+sp <- params$species
+out <- params$output_dir
+calc_file <- function(suffix) file.path(out, "Results_for_calculations", paste0(sp, suffix, ".tif"))
+continuous <- raster::raster(calc_file("_continuous"))
+uncertainty <- raster::raster(calc_file("_uncertainty"))
+binary <- raster::raster(calc_file("_binary"))
+occs <- sf::st_transform(readRDS(file.path(out, "RDS", "Occs", sp)), raster::crs(continuous))
+meta <- jsonlite::read_json(file.path(out, "Run_metadata", paste0(sp, "_run_metadata.json")))
+importance <- read.csv(file.path(out, "Variable Importance", paste0(sp, "_variable_importance.csv")))
 ```
-
 
 ## Species
 
-`r myspecies`
+*`r sp`*: `r meta$occurrence_points` thinned occurrence points (`r meta$occurrence_points_model` used by the
+model), selected model `r meta$selected_fc` with rm `r meta$selected_rm`, validation AUC
+`r round(meta$auc_val_avg, 3)`, omission rate `r round(meta$or_10p_avg, 3)`: *`r meta$quality_label`*.
 
+## Prediction map (cloglog, Albers)
 
-```{r}
-plot(box_extent_analysis_bf$geometry)
-plot(Obs_gbif_data_sp, col="red", pch=20, add=T)
-
+```{r prediction}
+raster::plot(continuous)
+plot(sf::st_geometry(occs), col = "red", pch = 20, cex = 0.5, add = TRUE)
 ```
 
+## Binary map (10th-percentile training presence threshold: `r signif(meta$threshold_10p, 3)`)
 
-## Predictors (example)
-
-```{r}
-
-plot(lakes_100m_agg)
-plot(box_extent_analysis_bf$geometry, add=T)
-plot(Obs_gbif_data_sp, col="red", pch=20, add=T)
-
+```{r binary}
+raster::plot(binary)
 ```
 
+## Uncertainty (coefficient of variation across `r meta$uncertainty_refits` refits)
 
-## Prediction map
-
-
-```{r}
- # e_pol <- st_bbox(box_extent_analysis_bf_aeac)
-#model_species_prediction_e <- setExtent(model_species_prediction, c(e_pol[1], e_pol[3], e_pol[2], e_pol[4]))
-plot(model_species_prediction_p)
-plot(box_extent_analysis_bf_aeac$geometry, add=T)
-plot(Obs_gbif_data_sf, col="red", pch=20, add=T)
+```{r uncertainty}
+raster::plot(uncertainty)
 ```
 
-## Uncertainty map
+## Variable importance (permutation importance of the selected model)
 
-```{r}
-  
-
-plot(uncertainty_p)
-plot(box_extent_analysis_bf_aeac$geometry, add=T)
-plot(Obs_gbif_data_sf, col="red", pch=20, add=T)
-
+```{r importance}
+knitr::kable(importance[, c("variable", "permutation.importance")], digits = 1, row.names = FALSE)
 ```
-
-
-
-

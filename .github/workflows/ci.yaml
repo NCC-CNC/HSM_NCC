@@ -1,0 +1,21 @@
+# Checks for pull requests: the Docker image is built and lint, unit tests and the smoke test run inside
+# it (build-test.yaml); all must pass. No secrets or GCP access here: this workflow never pushes images
+# (image.yaml does, only after a push to batch-automation).
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    uses: ./.github/workflows/build-test.yaml
+    with:
+      push: false

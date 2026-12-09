@@ -1,0 +1,21 @@
+# Only the pipeline code, species lists, tools and tests go into the image
+.git
+.github
+.Rproj.user
+.Rhistory
+.RData
+.Ruserdata
+*.Rproj
+docs
+*.docx
+*.Rmd
+Species_List.csv
+gbif_backbone_species_pull.R
+renv/library
+Dockerfile
+.dockerignore
+CLAUDE.md
+# Local outputs, never needed in the image (fixtures and reference under tests/ are kept)
+Rplots.pdf
+temp_HMs_to_REMOVE
+Results*
