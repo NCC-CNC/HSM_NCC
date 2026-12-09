@@ -1,5 +1,5 @@
-# Checks for pull requests: lint and unit tests must pass; the smoke test runs but doesn't block
-# the PR until we know whether Linux reproduces the reference outputs made on Windows.
+# Checks for pull requests: lint, unit tests and the smoke test must all pass (the smoke test has been
+# blocking since 2026-12-04, when Linux matched the Windows reference on the first CI run).
 # No secrets or GCP access. The smoke test uses only the committed fixture species (non-sensitive).
 name: CI
 

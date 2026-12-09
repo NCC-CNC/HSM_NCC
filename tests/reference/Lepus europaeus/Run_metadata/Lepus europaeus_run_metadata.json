@@ -1,7 +1,7 @@
 {
   "species": "Lepus europaeus",
-  "date_run": "2026-12-02",
-  "git_commit": "37dd1617686e9822fad7887684c2e41cd8661880",
+  "date_run": "2026-12-09",
+  "git_commit": "b7c72f10103d3816786313346834d1433d353482",
   "test_mode": true,
   "seed": 2026,
   "java_heap": "4g",
@@ -19,7 +19,8 @@
   },
   "landcover_year_mode": 2025,
   "landcover_year_used": 2022,
-  "occurrence_points": 42,
+  "occurrence_points_thinned": 42,
+  "occurrence_points": 37,
   "occurrence_points_model": 37,
   "partitions": "randomkfold",
   "n_folds": 3,
@@ -27,16 +28,17 @@
     "fc": "L",
     "rm": 1
   },
-  "predictors_kept": ["Vector_Ruggedness_Measure", "Eastness", "Northness", "Lakes_percentage", "Cummulative_annual_productivity_b1", "Variation_annual_productivity_b3", "wc2.1_30s_bio_3", "wc2.1_30s_bio_5", "wc2.1_30s_bio_7", "wc2.1_30s_bio_8", "wc2.1_30s_bio_9", "wc2.1_30s_bio_13", "wc2.1_30s_bio_15", "wc2.1_30s_bio_18", "Bare_areas", "Cropland", "Grassland", "Flooded_vegetation", "Other_vegetation", "Tree_cover", "Urban_areas"],
+  "predictors_kept": ["Vector_Ruggedness_Measure", "Eastness", "Northness", "Lakes_percentage", "Cummulative_annual_productivity_b1", "Variation_annual_productivity_b3", "Isothermality", "Max_Temperature_of_Warmest_Month", "Temperature_Annual_Range", "Mean_Temperature_of_Wettest_Quarter", "Mean_Temperature_of_Driest_Quarter", "Precipitation_of_Wettest_Month", "Precipitation_Seasonality", "Precipitation_of_Warmest_Quarter", "Bare_areas", "Cropland", "Grassland", "Flooded_vegetation", "Other_vegetation", "Tree_cover", "Urban_areas"],
   "background_valid_cells": 6708,
   "background_main": 500,
   "background_refit": 500,
   "uncertainty_refits": 2,
   "selected_fc": "L",
   "selected_rm": 1,
-  "threshold_10p": 0.379415512084961,
+  "threshold_10p": 0.323036819696426,
+  "threshold_sens_spec": 0.378805577754974,
   "auc_val_avg": 0.832923076923077,
   "or_10p_avg": 0.264957264957265,
   "quality_label": "AUC normal, OR value between 0.25-0.5 - some concern in model predictions",
-  "run_time_hours": 0.010427290532324
+  "run_time_hours": 0.014917399154769
 }

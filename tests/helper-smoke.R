@@ -10,7 +10,9 @@ smoke_rasters <- function(sp) {
     binary_nat = file.path("Binary_Results", paste0(sp, ".tif")),
     continuous_aeac = file.path("Results_for_calculations", paste0(sp, "_continuous.tif")),
     uncertainty_aeac = file.path("Results_for_calculations", paste0(sp, "_uncertainty.tif")),
-    binary_aeac = file.path("Results_for_calculations", paste0(sp, "_binary.tif")))
+    binary_aeac = file.path("Results_for_calculations", paste0(sp, "_binary.tif")),
+    binary_ss_nat = file.path("binary_results_sensitivity_specificity", paste0(sp, ".tif")),
+    binary_ss_aeac = file.path("binary_results_sensitivity_specificity", paste0(sp, "_binary.tif")))
 }
 smoke_tables <- function(sp) {
   c(metadata = file.path("Run_metadata", paste0(sp, "_run_metadata.json")),
@@ -56,11 +58,12 @@ run_fixture_pipeline <- function(root, sp, output_dir, fresh = TRUE, log_name = 
 # Metadata fields that must match exactly, and those compared with a tolerance. The rest (date,
 # commit, run time, package and R versions, heap) are expected to differ between runs.
 metadata_exact <- c("species", "test_mode", "seed", "landcover_year_mode", "landcover_year_used",
-                    "occurrence_points", "occurrence_points_model", "partitions", "n_folds", "tune_grid",
+                    "occurrence_points_thinned", "occurrence_points", "occurrence_points_model", "partitions",
+                    "n_folds", "tune_grid",
                     "predictors_kept",
                     "background_valid_cells", "background_main", "background_refit",
                     "uncertainty_refits", "selected_fc", "selected_rm", "quality_label")
-metadata_tol <- c("threshold_10p", "auc_val_avg", "or_10p_avg")
+metadata_tol <- c("threshold_10p", "threshold_sens_spec", "auc_val_avg", "or_10p_avg")
 
 # Tolerances (absolute)
 tol_stat <- 1e-6      # AUC, OR, threshold
