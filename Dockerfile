@@ -13,9 +13,12 @@ RUN sh /tmp/install_system_deps.sh
 WORKDIR /opt/hsm
 COPY renv.lock renv.lock
 COPY tools/check_lockfile.R tools/install_renv.R tools/
-ENV RENV_CONFIG_REPOS_OVERRIDE=https://packagemanager.posit.co/cran/__linux__/noble/latest \
-    RENV_CONFIG_CACHE_ENABLED=FALSE
-RUN Rscript tools/install_renv.R \
+# Binaries must match the image's Ubuntu release (read from /etc/os-release; rocker 4.6.2 is Ubuntu 26.04)
+ENV RENV_CONFIG_CACHE_ENABLED=FALSE
+RUN . /etc/os-release \
+  && export RENV_CONFIG_REPOS_OVERRIDE="https://packagemanager.posit.co/cran/__linux__/${VERSION_CODENAME}/latest" \
+  && echo "Package binaries: $RENV_CONFIG_REPOS_OVERRIDE" \
+  && Rscript tools/install_renv.R \
   && Rscript -e 'renv::restore(lockfile = "renv.lock", library = .libPaths()[1], prompt = FALSE)' \
   && Rscript tools/check_lockfile.R
 
