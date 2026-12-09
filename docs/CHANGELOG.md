@@ -44,7 +44,7 @@
 
 ### Methods decisions (2026-12-03, not yet in the code)
 - **MCP buffer: 100 km, unchanged (decision, README corrected)**. The 2024 code buffered the MCP by 100 km; the README said 10 km. Kept at 100 km and the README now says 100 km. No change to results.
-- **To implement in step 5b (will change results)**, after the step 4–5 refactor so those steps still match the current reference:
+- **Implemented in step 5b (2026-12-09; changes results, see "Step 5b" below)**:
   - **Model-selection tie-break (decided 2026-12-09)**: selection stays lowest 10th-percentile omission rate, then highest validation AUC (AICc not used). Models tied on both will be resolved by preferring the simpler model (fewest feature classes, then highest rm), so exactly one model is selected (2024: the run failed on such ties).
   - **Second binary map (decided 2026-12-09)**: a binary map thresholded at maximum sensitivity + specificity (training presences vs background) will be written next to the 10th-percentile map, with its threshold reported.
   - **Binary threshold**: cells equal to the 10th-percentile training-presence value will become 1 (`x < threshold` → 0; 2024: `x <= threshold` → 0).
@@ -79,3 +79,28 @@
 - 5.3: the uncertainty CV is computed with terra (`terra::stdev`/`terra::mean`, same formula as `raster::cv`; differences <= 8.5e-14, written rasters identical). Projections stay on raster: `terra::project` would change the delivered maps.
 - 5.4 (collinearity memory) deferred: no longer the memory peak.
 - Checked (5.5): full runs of Lepus europaeus, Vireo philadelphicus and Salix arctica give outputs identical to the step 3 run (6 rasters, variable importance, results row, RDS prediction, metadata). Salix arctica 11.9 h -> 1.5 h, Vireo philadelphicus 2.4 h -> 34 min: docs/experiments/profiling_step5.md.
+
+### Step 5b: methods changes and output-changing bug fixes (2026-12-09, changes results)
+
+Smoke-test reference rebuilt once (commit 1339ca4). Changes:
+- **Model points (5b.1):** section 6 runs for every species: points with any NA predictor are dropped and one point is kept per predictor cell, before the "< 5 points" check. The feature-class band, partitions, reported `data_point_count` and both thresholds use these points. Metadata adds `occurrence_points_thinned`.
+- **Model selection (5b.2):** only models with both omission rate and validation AUC are considered (none → issue file "No model could be evaluated"); lowest OR, highest AUC, then fewest feature classes, then highest rm, then ENMeval's order. Fixes the tie error and the NA AUC/OR error.
+- **10th-percentile binary (5b.3):** cells equal to the threshold are presence (`x >= threshold`; 2024: `x <= threshold` → 0).
+- **Second binary map (5b.3):** maximum sensitivity + specificity (model points vs the main model's background points), same file names in `binary_results_sensitivity_specificity/`; results column `threshold_sens_spec` (after the 2024 columns) and metadata field of the same name. Combined results files from before and after 5b have different columns and can't be mixed.
+- **National grid (5b.4):** `Continuous_Results/`, `Binary_Results/` and the national-grid sens+spec binary are on the national grid's cells (CRS, 1000 m and origin of `constant_grid.tif`; extent = the species' extent snapped outwards). Albers outputs unchanged.
+- **BIOCLIM names (5b.5):** WorldClim's names for all 19 layers (2024: only bio_1 renamed, wrongly; bio_7 mislabelled). Changes variable importance labels; MaxEnt's fit depends slightly on variable names, so continuous maps also move a little (see below).
+- **Not changed (decided 2026-12-09):** random 5-fold cross-validation kept (README corrected); species with `TAX_GROUP` NA still stop at the birds filter (18 birds among those with occurrence files; known issue).
+
+Effect on full runs (normal mode, compared with the step 5 run of the same code base before 5b):
+
+| | Lepus europaeus | Vireo philadelphicus |
+|---|---|---|
+| Thinned → model points (reported count) | 42 → 38 (38 before) | 239 → 155 (239 before) |
+| Feature-class band, selected model | unchanged (QH, rm 2) | unchanged (> 80 band; Q, rm 2) |
+| AUC / OR | 0.8753 → 0.8756 / 0.261 unchanged | 0.85778 → 0.85779 / 0.110 unchanged |
+| Continuous map (Albers) | mean abs change 0.0013, max 0.027 | mean 0.0002, max 0.018 |
+| 10th-percentile threshold | 0.322 → 0.319 | 0.1504 → 0.1505 |
+| 10th-percentile presence area | 20,945 → 21,247 km² | 1,075,727 → 1,075,534 km² |
+| Sens+spec threshold, presence area | 0.442, 13,415 km² (63% of the 10p area) | 0.317, 545,584 km² (51%) |
+
+The maximum sensitivity + specificity maps are about half to two-thirds the size of the 10th-percentile maps: the 10th-percentile rule accepts 10% omission of training points and so sets a lower threshold. National-grid files checked: same origin, resolution and CRS as `constant_grid.tif`.
