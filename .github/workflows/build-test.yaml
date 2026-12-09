@@ -63,7 +63,7 @@ jobs:
             | while IFS= read -r line; do echo "::error::$line"; done
 
       - name: Image size
-        run: docker image ls ${{ env.IMAGE_LOCAL }}
+        run: echo "::notice title=Image size::$(docker image ls --format '{{.Size}}' ${{ env.IMAGE_LOCAL }})"
 
       - name: Package versions match renv.lock
         run: docker run --rm ${{ env.IMAGE_LOCAL }} Rscript tools/check_lockfile.R

@@ -112,7 +112,18 @@ $env:SDM_RUN_SMOKE = "true"                                                     
 
 The smoke test runs the pipeline in test mode (`SDM_TEST_MODE=true`) on two small fixture species in `tests/fixtures/`, with ~5 km predictors, fewer models and repetitions, and the same cleaning rules, selection criteria and thresholds. It then compares the outputs with saved reference outputs in `tests/reference/`. One of the fixtures uses a synthetic range map. Fixture results test the code only; they are not habitat models.
 
-On GitHub, every pull request runs the lint check and unit tests (both must pass) and the smoke test (reported, not yet required); see `.github/workflows/ci.yaml`.
+On GitHub, every pull request builds the Docker image and runs the package-version check, lint, unit tests and smoke test inside it; all must pass (`.github/workflows/ci.yaml`, `build-test.yaml`).
+
+#### Container image
+
+Cloud runs use one Docker image per commit ([Dockerfile](Dockerfile)): R 4.6.2 on Ubuntu 26.04 (`rocker/r-ver`), Ubuntu's GDAL/PROJ/GEOS, Java, maxent.jar 3.4.3 and the exact R package versions in [renv.lock](renv.lock). It is built only by GitHub Actions; after a push to `batch-automation`, `.github/workflows/image.yaml` tests it and pushes it to `northamerica-northeast2-docker.pkg.dev/hip-computer-400213/sdm/sdm:<commit sha>` (one-time GCP setup: [docs/gcp_image_push_setup.md](docs/gcp_image_push_setup.md)). Inside the image the code is in `/opt/hsm` and the pipeline is run as locally, with data and output folders passed in, e.g.
+
+```sh
+docker run --rm -v /data:/data -v /out:/out -e SDM_DATA_DIR=/data -e SDM_OUTPUT_DIR=/out -e SDM_JAVA_HEAP=16g \
+  <image> Rscript run_pipeline.R --species-list=config/species_lists/dev.txt --index=0
+```
+
+Package versions are pinned in `renv.lock`, a snapshot of the local library (renv is not activated in this repo; local R works as usual). `Rscript tools/check_lockfile.R` shows local packages that differ from it; `Rscript tools/snapshot_lockfile.R` updates it (deliberately, then run the tests and log the change in docs/CHANGELOG.md).
 
 ### Future work
 - **Sampling bias correction (target-group background).** Not part of the 2026 update. Background points are currently sampled uniformly within the study area, and sampling bias is handled only by thinning. A future phase could weight background sampling by observer effort, using the GBIF records of all species in the same taxonomic group (e.g. all birds, all vascular plants), so that background points carry the same spatial bias as the presences (<a href="https://esajournals.onlinelibrary.wiley.com/doi/10.1890/07-2153.1" target="_blank">Phillips et al., 2009</a>). Rough scope: a GBIF effort download (grid-cell counts per group), one effort layer per group on the predictor grid, a rule for species without a taxonomic group, a weighted sampling option, and a seeded comparison against uniform background. AUC and omission rate depend on the background, so the comparison needs an independent check (e.g. agreement with range maps or spatially blocked validation). Estimated 1–1.5 weeks including ~40 h of model runs on a laptop.

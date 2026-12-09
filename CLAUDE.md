@@ -25,12 +25,12 @@ Roadmap (tick off as completed):
    - [ ] 5.4 Collinearity check memory (37 GB peak for Salix arctica): same correlations computed in blocks, only if the step 8 machine size needs it. No sampling of cells (that would change results). Deferred (5.5): the process peak is now in sections 9-10 (prediction and clamping, ~42 GB R for Salix arctica), so this alone would not lower it.
    - [x] 5.5 Re-profile Lepus europaeus, Vireo philadelphicus and Salix arctica; update the profiling report and the Batch machine size / disk notes. Done 2026-12-08 (docs/experiments/profiling_step5.md): outputs identical to step 3 for all three; Salix arctica 11.9 h -> 1.5 h (peak 53 -> 51.5 GB), Vireo 2.4 h -> 34 min (31 -> 20 GB); Lepus unchanged within laptop noise.
 5b. [x] Methods step: implement the decided methods changes (see Open methods questions: binary threshold, second binary map (max sensitivity + specificity), model-selection tie-break, NA removal for all species, same-cell duplicates), decide the remaining open questions, and fix the known bugs that change outputs or labels (BIOCLIM names, model-selection ties, NA AUC/OR). Rebuild the smoke-test reference once, saying why; log everything in docs/CHANGELOG.md. Done 2026-12-09 (5b.1-5b.6; TAX_GROUP NA left as a known issue by decision); effect on Lepus europaeus and Vireo philadelphicus in docs/CHANGELOG.md.
-6. [ ] Dockerfile + renv; CI builds image and pushes to Artifact Registry tagged with commit SHA
+6. [x] Dockerfile + renv; CI builds image and pushes to Artifact Registry tagged with commit SHA. Done 2026-12-09: `renv.lock` (194 packages from the Windows library; renv not activated locally), `Dockerfile` (rocker/r-ver 4.6.2 = Ubuntu 26.04, Ubuntu GDAL/PROJ/GEOS, Java, maxent.jar), CI builds the image and runs lint, unit and smoke tests inside it; `image.yaml` pushes after a push to `batch-automation` once the GCP setup in docs/gcp_image_push_setup.md is done (until then it builds, tests and skips the push).
 7. [ ] Predictor prep script: review each source for newer versions (landcover after 2022, DHI/fPAR, WorldClim); build the first versioned set as aligned COGs in GCS with manifest.csv
 8. [ ] Batch job config + submit script; copy predictors to local disk per task. Size machines from the step 3/5 profiles: memory grows with study-area cells (Salix arctica 51.5 GB process peak after step 5, in sections 9-10; Lepus ~3 GB), and raster temp files need up to ~12 GB of local disk per task (plan >= 15 GB). 2024 pattern (confirmed 2026-12-09): each 128 GB VM ran its own species list one at a time in a single R session; plan the same (a task runs a short list in sequence), with machines sized by study area.
 9. [ ] Checkpointing, then Spot VMs
 
-Current step: 6
+Current step: 7
 
 ## Working rules
 
@@ -84,7 +84,7 @@ More efficient:
 - Bucket: `gs://ncc-hsm-sdm/` (name chosen 2026-12-09, not created yet: step 7; region `northamerica-northeast2`) with `config/`, `occurrences/`, `predictors/vYYYY-MM/`, `outputs/`
 - Artifact Registry image: `northamerica-northeast2-docker.pkg.dev/hip-computer-400213/sdm/sdm:<commit-sha>`
 - Current predictor version: `<vYYYY-MM>`
-- Container: Linux, `rocker/geospatial` base, Java for `maxent.jar`, packages from `renv.lock`. No package installs at run time.
+- Container (`Dockerfile`): `rocker/r-ver:4.6.2` (Ubuntu 26.04) with Ubuntu's GDAL/PROJ/GEOS and the other system libraries (`tools/install_system_deps.sh`, list from `renv::sysreqs`), Java, R packages restored from `renv.lock` (Posit Package Manager binaries for the image's Ubuntu release; `tools/check_lockfile.R` checks them at build time), maxent.jar 3.4.3 (pinned commit + sha256), the code, species lists and tests. Not `rocker/geospatial`: its own GDAL build can't load the binary packages. Build args set `SDM_GIT_COMMIT` and `SDM_IMAGE`. Default command `Rscript run_pipeline.R`; inputs/outputs via `SDM_DATA_DIR` / `SDM_OUTPUT_DIR`. No package installs at run time. Images are built only in GitHub Actions (no Docker on the laptop).
 - Machine type: >64 GB RAM for the Java heap (old VMs: `e2-highmem-16`, 16 vCPUs, 128 GB)
 - 2024 VM environment: `docs/vm_environment.md` and `docs/vm_packages.csv`
 - Species to run: 4,883; up to ~20 h each. Before any full Batch run, estimate the cost and ask me. A GCP budget alert must be set up first.
@@ -95,7 +95,7 @@ Done in step 1: `R/config.R` (`sdm_config()`) reads `SDM_DATA_DIR`, `SDM_OUTPUT_
 - `SDM_PREDICTOR_VERSION`; Linux paths are case-sensitive.
 - Inputs (species table, occurrences, predictors, range maps) live under the data dir; all outputs under the output dir.
 - Done in step 2: each species writes its own results or issues file (`Model_stats/species/`, `Model_issues/species/`); `combine_outputs.R` combines them. Parallel tasks never append to a shared file.
-- `run_metadata.json` still lacks: image tag, predictor version, GBIF DOI. In a container without `.git`, set `SDM_GIT_COMMIT`.
+- `run_metadata.json` records the image (`container_image`, from `SDM_IMAGE`; NA outside a container) since step 6; still lacks predictor version and GBIF DOI. In a container without `.git`, set `SDM_GIT_COMMIT`.
 
 ## Testing
 
@@ -111,7 +111,9 @@ What the tests cover:
   - AUC/OR/threshold: within 1e-6. Continuous/uncertainty rasters: within 1e-5. Importance values: within 1e-4.
 - Fixtures (`tests/fixtures/`, see its README): Lepus europaeus (42 thinned points, random k-fold, MCP) and Lomatium brandegeei (18 thinned points, jackknife, **synthetic** range map, because every real ECCC range map is a species at risk). Predictors are clipped and aggregated to ~5 km. Rebuild with `Rscript tests/make_fixtures.R` (reads `C:/HSM_NCC`).
 - Updating the reference: `Rscript tests/update_reference.R [species]` runs each species twice and saves only if both runs match. Do this only when outputs are meant to change (methods change or fixture rebuild), and say why in the commit. Refactors (steps 4–5) must pass against the existing reference.
-- CI (`.github/workflows/ci.yaml`, GitHub Actions) runs on every pull request and on demand (Actions tab → CI → Run workflow), in `rocker/geospatial:4.6.2` with packages from the image's date-pinned snapshot. Jobs `lint`, `unit-tests` and `smoke-test` must all pass (smoke-test has been blocking since 2026-12-04, after Linux matched the Windows reference on the first CI run). The smoke-test job installs Java and curl, downloads maxent.jar 3.4.3 from the mrmaxent/Maxent repo at a pinned commit and checks its sha256, and uploads the smoke logs and fixture outputs as the `smoke-outputs` artifact (also when it fails). `SDM_SMOKE_DIR` sets where smoke runs write (default: a temp folder). No secrets or GCP access; never add any. Package list: `R_PACKAGES` in the workflow (replaced by renv in step 6).
+- CI (`.github/workflows/ci.yaml`, GitHub Actions) runs on every pull request and on demand (Actions tab → CI → Run workflow). It calls `build-test.yaml`: builds the Docker image (layer cache in GitHub Actions) and, inside it, checks package versions against `renv.lock`, lint, unit tests and the smoke test; all must pass (the smoke test has blocked since 2026-12-04; since step 6 it runs in the image, Ubuntu 26.04 GDAL, and matches the Windows reference). Smoke logs and fixture outputs are uploaded as the `smoke-outputs` artifact (also on failure). If the image build fails, the install is repeated and its error lines are posted as annotations (readable through the public API). `SDM_SMOKE_DIR` sets where smoke runs write (default: a temp folder).
+- **GCP access in CI (decided 2026-12-09):** pull-request CI has no secrets and no GCP access; never add any. Only `.github/workflows/image.yaml` (after a push to `batch-automation`, or run by hand) may push, through Workload Identity Federation (no keys; repository variables `GCP_WIF_PROVIDER`, `GCP_PUSH_SA`; service account can only write to the `sdm` repository). Setup: docs/gcp_image_push_setup.md.
+- Package versions: `renv.lock` (local library snapshot; renv is not activated in the repo). `Rscript tools/check_lockfile.R` lists local packages that differ from it. Update deliberately with `Rscript tools/snapshot_lockfile.R`, run the unit and smoke tests, and log the new versions in docs/CHANGELOG.md.
 
 TEST_MODE (`SDM_TEST_MODE=true`; requires `SDM_OUTPUT_DIR`) reduces data size and repetitions only. Cleaning rules, selection criteria and thresholds are unchanged:
 - species: every species in the data dir's species table
@@ -133,7 +135,7 @@ Paths and setup:
 - [x] Paths are hardcoded and switched by hand between local and VM. Now data and output dirs come from `SDM_DATA_DIR` / `SDM_OUTPUT_DIR` (step 1). Species are chosen by list file + index or argument (step 2). The predictor version is still open, see Paths and configuration.
 - [x] Species table moved from `C:/Results_RDS/` to `Data/species_list/updated_species_list_taxonomy.csv` (the base `updated_species_list.csv` has no `TAX_GROUP`)
 - [x] Setup block: `Results/Variable Importance` is created before `Results/` exists; the `Model_issues` branch creates `Model_stats`; `RDS/Occs/` and `RDS/Model Predictions/` are never created (now one `dir.create(recursive = TRUE)` loop under `output_dir`)
-- [ ] Runtime package installs → renv/Docker. Step 4: the pipeline no longer installs anything at run time (`load_pipeline_packages()` stops if a package is missing) and attaches nothing (every call is `package::function`, checked with codetools). Unused packages removed in step 0 (WorldClimTiles, devtools, usethis, rgbif, geodata, ecospat, spatialEco, rasterVis) and step 4 (virtualspecies, ggplot2).
+- [x] Runtime package installs → renv/Docker (done in step 6). Step 4: the pipeline no longer installs anything at run time (`load_pipeline_packages()` stops if a package is missing) and attaches nothing (every call is `package::function`, checked with codetools). Unused packages removed in step 0 (WorldClimTiles, devtools, usethis, rgbif, geodata, ecospat, spatialEco, rasterVis) and step 4 (virtualspecies, ggplot2).
 - [ ] Occurrence files don't match the species table: 2,015 of 4,889 table names have no file in `Data/2026_01_21_CA_GBIF_List/` (509 are ssp./var. names), while 653 files have names not in the table. Only 2,241 species currently reach modelling. Name matching to check before the full run.
 - [ ] Some `Sci_Name` values (3) are latin1 with a non-breaking space (e.g. the *Anser* geese), so their occurrence files are not found.
 - [ ] 523 species have `TAX_GROUP` = NA, so `if (myspecies_rangemap$TAX_GROUP == "Birds")` (section 2.3) stops with an error instead of skipping the birds filter. If any of them are birds, they would miss the months 4–8 filter. Checked 2026-12-09: 47 of them have occurrence files and 18 of those are birds (GBIF class Aves). Not fixed in 5b (decided 2026-12-09); fix the species table or decide a rule before the full run.
@@ -206,7 +208,7 @@ Inputs (under `SDM_DATA_DIR`, default `C:/HSM_NCC`, the working directory; `test
 - Lakes: `Data/Lakes/Lakes_100_wgs84.tif` (100 m, aggregated to 1 km percentage)
 - Landcover: `Data/Landcover/<class>_reclass/landcover_<year>_<class>_resample.tif` (bare_areas, cropland, flooded_vegetation, grassland, other_vegetation, snow_ice, forests, urban; 1992–2022)
 - National grid: `Data/national_grid/constant_grid.tif`
-- `maxent.jar`: `C:/Users/Nikol Dimitrov/AppData/Local/R/win-library/4.2/dismo/java` (R 4.2 library; will change if R is upgraded). Must be included in the Docker image.
+- `maxent.jar` 3.4.3: in `predicts`' java folder (`system.file("java", package = "predicts")`), locally in the R 4.6 user library; the Docker image downloads it at build time (pinned commit and sha256).
 
 Outputs:
 - `C:/HSM_NCC/Results_2024/`: 2024 outputs. Read-only.
