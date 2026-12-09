@@ -23,12 +23,31 @@ test_that("model_settings in test mode keeps only the band's first feature class
 })
 
 test_that("select_best_model takes the lowest omission rate, then the highest AUC, ignoring NA", {
-  res <- data.frame(tune.args = c("a", "b", "c", "d"), or.10p.avg = c(0.2, 0.1, NA, 0.1),
-                    auc.val.avg = c(0.9, 0.7, 0.99, 0.8))
-  expect_equal(select_best_model(res)$tune.args, "d")
-  # Ties on both return several rows (known issue, fixed in step 5b)
-  res$auc.val.avg[2] <- 0.8
-  expect_equal(nrow(select_best_model(res)), 2)
+  res <- data.frame(tune.args = c("a", "b", "c", "d", "e"), fc = c("L", "LQ", "L", "LQ", "L"),
+                    rm = factor(c(1, 1, 1, 1, 1)), or.10p.avg = c(0.2, 0.1, NA, 0.1, 0.05),
+                    auc.val.avg = c(0.9, 0.7, 0.99, 0.8, NA))
+  expect_equal(select_best_model(res)$tune.args, "d")  # "e" has no AUC, "c" no OR
+})
+
+test_that("select_best_model breaks ties on OR and AUC by the simpler model, and returns one row", {
+  res <- data.frame(tune.args = c("LQH_0.5", "LQ_0.5", "LQ_2", "Q_1", "H_1"),
+                    fc = factor(c("LQH", "LQ", "LQ", "Q", "H")), rm = factor(c(0.5, 0.5, 2, 1, 1)),
+                    or.10p.avg = c(0.1, 0.1, 0.1, 0.1, 0.1), auc.val.avg = c(0.8, 0.8, 0.8, 0.7, 0.8))
+  # Q_1 has a lower AUC; of the rest, H_1 has the fewest feature classes
+  expect_equal(select_best_model(res)$tune.args, "H_1")
+  res <- res[1:3, ]  # same OR and AUC: LQ beats LQH, then rm 2 beats rm 0.5
+  expect_equal(select_best_model(res)$tune.args, "LQ_2")
+  res$rm <- factor(c(0.5, 2, 2))  # identical in every rule: the first in ENMeval's order
+  expect_equal(select_best_model(res)$tune.args, "LQ_0.5")
+})
+
+test_that("select_best_model signals an issue when no model has both OR and AUC", {
+  res <- data.frame(tune.args = c("a", "b"), fc = c("L", "L"), rm = c(1, 2), or.10p.avg = c(NA, 0.1),
+                    auc.val.avg = c(0.8, NA))
+  e <- tryCatch(select_best_model(res, n_points = 12), species_issue = function(e) e)
+  expect_s3_class(e, "species_issue")
+  expect_equal(e$count, 12)
+  expect_equal(e$stage, "Model evaluation")
 })
 
 test_that("remove_na_occurrences drops NA points and same-cell duplicates for any number of points", {

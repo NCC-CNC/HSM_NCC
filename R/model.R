@@ -87,12 +87,19 @@ fit_main_model <- function(values, model_set, rm, test_mode, test_kfolds, seed) 
                        parallel = FALSE, doClamp = TRUE, updateProgress = TRUE)
 }
 
-# Section 8.2.3: lowest omission rate (or.10p.avg), ties broken by highest validation AUC. Ties on both
-# still return several rows (known issue, fixed in step 5b).
-select_best_model <- function(results) {
-  best <- dplyr::filter(results, !is.na(.data$or.10p.avg))
-  best <- dplyr::filter(best, .data$or.10p.avg == min(.data$or.10p.avg))
-  dplyr::filter(best, .data$auc.val.avg == max(.data$auc.val.avg))
+# Section 8.2.3: the selected model, always one row. Only models with both an omission rate and a
+# validation AUC are considered; if none has both, signals species_issue() (step 5b; 2024 stopped with an
+# error). Order: lowest omission rate (or.10p.avg), then highest validation AUC (as in 2024), then the
+# simpler model (step 5b, decided 2026-12-09): fewest feature classes, then highest rm, then ENMeval's order.
+# n_points: reported in the issue file.
+select_best_model <- function(results, n_points = NA) {
+  ok <- results[!is.na(results$or.10p.avg) & !is.na(results$auc.val.avg), , drop = FALSE]
+  if (nrow(ok) == 0) {
+    species_issue(n_points, "No model could be evaluated (omission rate or AUC missing)", "Model evaluation")
+  }
+  n_features <- nchar(as.character(ok$fc))
+  rm <- as.numeric(as.character(ok$rm))
+  ok[order(ok$or.10p.avg, -ok$auc.val.avg, n_features, -rm, seq_len(nrow(ok)))[1], , drop = FALSE]
 }
 
 # Section 8.2.4: permutation importance of the selected model, highest first

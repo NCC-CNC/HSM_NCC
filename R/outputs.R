@@ -58,8 +58,8 @@ write_output_rasters <- function(layers, output_dir, species) {
 }
 
 # Quality label from validation AUC and omission rate. AUC >= 0.75 is informative; OR <= 0.25 normal,
-# 0.25-0.5 some concern, > 0.5 high concern. NA AUC or OR stops with an error, as in 2024 (known issue,
-# step 5b).
+# 0.25-0.5 some concern, > 0.5 high concern. NA AUC or OR stops with an error; it cannot happen, because
+# select_best_model() only selects models with both values (step 5b).
 quality_label <- function(auc, or) {
   label <- NULL
   if (auc >= 0.75 && or <= 0.25) label <- "model informative, no issues"

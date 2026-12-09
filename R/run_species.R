@@ -81,7 +81,7 @@ model_species <- function(species, cfg, run, start_time, mark) {
   values <- point_values(occ_tab$occs_df, bg, envs)
   model <- fit_main_model(values, model_set, s$main_rm, cfg$test_mode, s$test_kfolds, seed)
   mark("8 Main model (ENMevaluate)")
-  best <- select_best_model(ENMeval::eval.results(model))
+  best <- select_best_model(ENMeval::eval.results(model), n_points = nrow(occ_tab$occs_df))
   write_variable_importance(variable_importance(model, best), output_dir, species)
   mark("8.2 Model selection, importance")
 

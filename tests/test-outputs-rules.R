@@ -15,7 +15,7 @@ test_that("quality_label covers all six AUC/OR combinations and the boundary val
   expect_equal(quality_label(0.6, 0.9),
                "AUC below 0.75 - not informative, OR value greater than 0.5 - high concern in model predictions")
   expect_equal(quality_label(0.74, 0.25), "AUC below 0.75 - not informative, OR normal")
-  # NA stops with an error, as in 2024 (known issue, step 5b)
+  # NA stops with an error (cannot reach here: select_best_model() requires both values)
   expect_error(quality_label(NA, 0.3))
 })
 
