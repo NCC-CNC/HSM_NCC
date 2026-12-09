@@ -53,9 +53,8 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/w" -w /w \
             -e RENV_CONFIG_REPOS_OVERRIDE=https://packagemanager.posit.co/cran/__linux__/noble/latest \
-            -e RENV_CONFIG_CACHE_ENABLED=FALSE rocker/geospatial:4.6.2 bash -c '
-              apt-get update -qq && apt-get install -y -qq --no-install-recommends default-jdk >/dev/null &&
-              R CMD javareconf >/dev/null && Rscript tools/install_renv.R &&
+            -e RENV_CONFIG_CACHE_ENABLED=FALSE rocker/r-ver:4.6.2 bash -c '
+              sh tools/install_system_deps.sh && Rscript tools/install_renv.R &&
               Rscript -e "renv::restore(lockfile = \"renv.lock\", library = .libPaths()[1], prompt = FALSE)" &&
               Rscript tools/check_lockfile.R' > install.log 2>&1 || true
           # One short annotation per line (GitHub keeps up to 10 per step)

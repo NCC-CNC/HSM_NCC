@@ -1,14 +1,12 @@
 # Container image for the HSM pipeline on Cloud Batch (one image per commit, tag = commit SHA).
-# R 4.6.2 with GDAL/PROJ/GEOS (rocker/geospatial), Java for MaxEnt, the R packages pinned in renv.lock,
-# maxent.jar 3.4.3, and the pipeline code with its tests. Nothing is installed at run time.
-# Inputs and outputs come in at run time: SDM_DATA_DIR, SDM_OUTPUT_DIR (see README / CLAUDE.md).
-FROM rocker/geospatial:4.6.2
+# R 4.6.2 (rocker/r-ver, Ubuntu 24.04) with Ubuntu's GDAL/PROJ/GEOS, Java for MaxEnt, the R packages
+# pinned in renv.lock, maxent.jar 3.4.3, and the pipeline code with its tests. Nothing is installed at run
+# time. Inputs and outputs come in at run time: SDM_DATA_DIR, SDM_OUTPUT_DIR (see README / CLAUDE.md).
+FROM rocker/r-ver:4.6.2
 
-# Java for rJava / maxent.jar
-RUN apt-get update \
-  && apt-get install -y --no-install-recommends default-jdk curl ca-certificates \
-  && rm -rf /var/lib/apt/lists/* \
-  && R CMD javareconf
+# System libraries and Java (see the script for why rocker/r-ver, not rocker/geospatial)
+COPY tools/install_system_deps.sh /tmp/install_system_deps.sh
+RUN sh /tmp/install_system_deps.sh
 
 # R packages: exactly the versions in renv.lock (renv first, at the locked version). Posit Package Manager
 # serves Linux binaries, so most packages need no compiling. Own layer: cached until renv.lock changes.
