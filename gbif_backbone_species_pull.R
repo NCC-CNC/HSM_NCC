@@ -23,9 +23,9 @@ Obs_gbif_data <- occ_download(pred_in("speciesKey", gbif_taxon_keys),
 
 Obs_gbif_data
 
-occ_download_wait('0002713-260120142942310')
+occ_download_wait(Obs_gbif_data)
 
-d <- occ_download_get('0002713-260120142942310') %>%
+d <- occ_download_get(Obs_gbif_data) %>%
   occ_download_import()
 
 
