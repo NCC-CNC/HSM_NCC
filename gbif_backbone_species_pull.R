@@ -17,9 +17,9 @@ matches %>%
   select(verbatim_name, matchType, rank, matched_name = scientificName, status, confidence) %>%
   write_csv("C:/HSM_NCC/Data/GBIF_List_2026_unmatched_species.csv")
 
-Sys.setenv(GBIF_USER = "nikoldim_97",
-           GBIF_PWD = "Formosa@57",
-           GBIF_EMAIL = "nikol.dimitrov@natureconservancy.ca")
+Sys.setenv(GBIF_USER = "",
+           GBIF_PWD = "",
+           GBIF_EMAIL = "")
 
 Obs_gbif_data <- occ_download(pred_in("speciesKey", gbif_taxon_keys),
                               pred("hasCoordinate", TRUE),
