@@ -3,10 +3,19 @@ library(tidyverse)
 library(rgbif)
 s <- read_csv("C:/Results_RDS/2026_01_21_sp_list.csv")
 
-gbif_taxon_keys <- s %>% 
-  name_backbone_checklist()  %>% # match to backbone 
-  filter(!matchType == "NONE") %>% # get matched names
-  pull(speciesKey) 
+matches <- s %>%
+  name_backbone_checklist() # match to backbone
+
+gbif_taxon_keys <- matches %>%
+  filter(matchType != "NONE", !is.na(speciesKey)) %>% # drop unmatched and genus-level (HIGHERRANK) matches
+  pull(speciesKey) %>%
+  unique() # several names can map to the same species
+
+# names left out of the download (no match, or matched only above species level)
+matches %>%
+  filter(matchType == "NONE" | is.na(speciesKey)) %>%
+  select(verbatim_name, matchType, rank, matched_name = scientificName, status, confidence) %>%
+  write_csv("C:/HSM_NCC/Data/GBIF_List_2026_unmatched_species.csv")
 
 Sys.setenv(GBIF_USER = "nikoldim_97",
            GBIF_PWD = "Formosa@57",
@@ -31,5 +40,3 @@ d <- occ_download_get(Obs_gbif_data) %>%
 
 l <- d %>%
   split(f = as.factor(.$species))
-
-lapply(names(l), function(x) {write.csv(l[[x]], file = paste0("C:/HSM_NCC/Data/GBIF_List/", x, ".csv"))})
