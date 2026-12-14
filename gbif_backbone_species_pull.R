@@ -24,7 +24,7 @@ Sys.setenv(GBIF_USER = "",
 Obs_gbif_data <- occ_download(pred_in("speciesKey", gbif_taxon_keys),
                               pred("hasCoordinate", TRUE),
                               pred("hasGeospatialIssue", FALSE),
-                              pred_in("basisOfRecord", c("HUMAN_OBSERVATION", "OCCURRENCE")),
+                              pred_in("basisOfRecord", c("HUMAN_OBSERVATION", "OCCURRENCE", "MACHINE_OBSERVATION", "OBSERVATION")),
                               pred_lte("coordinateUncertaintyInMeters", 1000),
                               pred_in("country", c("CA", "US")),
                               pred_gte("year", 1970),   # exclude observations before 1970
