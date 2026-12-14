@@ -88,7 +88,7 @@ clean_gbif_data <- function(data, flagged.data = FALSE){
     #filter for records that are human observations or occurrences
     if ("basisOfRecord" %in% colnames(data_cl)){
       data_cl <- data_cl %>% 
-        filter(basisOfRecord %in% c("HUMAN_OBSERVATION", "OCCURRENCE")) 
+        filter(basisOfRecord %in% c("HUMAN_OBSERVATION", "OCCURRENCE", "MACHINE_OBSERVATION", "OBSERVATION")) 
     }
     #remove suspicious individual counts (0 counts or really large counts > 99)
     if ("individualCount" %in% colnames(data_cl)){
